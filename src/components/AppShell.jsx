@@ -86,7 +86,7 @@ function ScreenPill() {
   return (
     <div className="rounded-xl bg-side-hover p-3" title="Verified active screen time in HeadStart today (syncs every minute)">
       <div className="flex items-center justify-between text-[12px] font-semibold text-side-muted">
-        <span className="flex items-center gap-1.5"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /><span className="relative h-2 w-2 rounded-full bg-emerald-400" /></span>Screen today</span>
+        <span className="flex items-center gap-1.5"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /><span className="relative h-2 w-2 rounded-full bg-emerald-400" /></span>In HeadStart today</span>
         <MonitorSmartphone size={14} />
       </div>
       <div className="mt-1 font-display text-lg font-bold text-side-ink tabular">{fmtMins(st.todayMins)} <span className="text-xs font-medium text-side-muted">/ {st.settings.dailyLimitHours}h</span></div>

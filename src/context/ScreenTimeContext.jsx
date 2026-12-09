@@ -36,6 +36,7 @@ export function ScreenTimeProvider({ children }) {
   const [continuousMins, setContinuousMins] = useState(0)
   const [glow, setGlow] = useState(null) // { reason, message }
   const [lastSync, setLastSync] = useState(null)
+  const [manualMins, setManualMins] = useState(0) // phone/laptop total entered by the student
   const [lock, setLockState] = useState({ graceUntil: 0, breakEndsAt: 0, overrides: 0, day: '' })
   const [locked, setLocked] = useState(false)
 
@@ -150,6 +151,9 @@ export function ScreenTimeProvider({ children }) {
 
   // escalating limit alerts + limit lock
   const limitMins = settings.dailyLimitHours * 60
+  const usedMins = Math.max(todayMins, manualMins)
+  const quietOnce = useRef(false)
+  useEffect(() => { quietOnce.current = true }, [manualMins])
   const saveLock = (n) => { setLockState(n); write(`hs_lock_${uid}`, n) }
   useEffect(() => {
     if (!uid || !isStudent || consent !== 'granted') return
@@ -160,8 +164,16 @@ export function ScreenTimeProvider({ children }) {
       fired[key] = true; write(`hs_alerts_${uid}_${day}`, fired)
       notify(title, body); toast?.[tone === 'error' ? 'error' : 'info'](`${title}. ${body}`)
     }
-    const left = limitMins - todayMins
-    if (lock.fresh && todayMins > 0) {
+    const left = limitMins - usedMins
+    // A jump caused by entering phone time (or the first reading of a session) is recorded silently.
+    if (quietOnce.current && !lock.fresh) {
+      quietOnce.current = false
+      ;['warn', 'limit', ...Array.from({ length: Math.max(0, Math.floor(-left / 30)) }, (_, i) => `over${i + 1}`)].forEach((k) => { if (left <= (k === 'warn' ? 45 : 0)) fired[k] = true })
+      write(`hs_alerts_${uid}_${day}`, fired)
+      return
+    }
+    if (lock.fresh && usedMins > 0) {
+      quietOnce.current = false;
       // Session opened already near/over the limit: record past stages silently, show one clear message.
       ['warn', 'limit', ...Array.from({ length: Math.max(0, Math.floor(-left / 30)) }, (_, i) => `over${i + 1}`)].forEach((k) => { if (left <= (k === 'warn' ? 45 : 0)) fired[k] = true })
       write(`hs_alerts_${uid}_${day}`, fired)
@@ -176,22 +188,22 @@ export function ScreenTimeProvider({ children }) {
       if (left <= 0) fire('limit', `You've reached your ${settings.dailyLimitHours}h screen limit`, settings.lockOnLimit ? 'HeadStart will lock so you can take a proper break.' : 'Rest your eyes and drink some water.', 'error')
       if (left <= -30) fire(`over${Math.floor(-left / 30)}`, `${Math.round(-left)} min over your screen limit`, 'Long screen sessions are a top migraine trigger for you.', 'error')
     }
-  }, [todayMins, limitMins, uid, isStudent, consent, settings.limitAlerts, settings.lockOnLimit]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [usedMins, limitMins, uid, isStudent, consent, settings.limitAlerts, settings.lockOnLimit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isStudent || consent !== 'granted' || !settings.lockOnLimit) { setLocked(false); return }
-    const check = () => setLocked(todayMins >= limitMins && Date.now() > lock.graceUntil)
+    const check = () => setLocked(usedMins >= limitMins && Date.now() > lock.graceUntil)
     check()
     const t = setInterval(check, 5000)
     return () => clearInterval(t)
-  }, [todayMins, limitMins, lock.graceUntil, isStudent, consent, settings.lockOnLimit])
+  }, [usedMins, limitMins, lock.graceUntil, isStudent, consent, settings.lockOnLimit])
 
   const startLockBreak = (mins = 15) => saveLock({ ...lock, breakEndsAt: Date.now() + mins * 60000 })
   const finishLockBreak = () => { saveLock({ ...lock, breakEndsAt: 0, graceUntil: Date.now() + 30 * 60000 }); cont.current = 0; setContinuousMins(0) }
   const overrideLock = (mins = 15) => saveLock({ ...lock, graceUntil: Date.now() + mins * 60000, overrides: (lock.overrides || 0) + 1 })
 
   // in-app dimming: manual level, plus auto-dim as the budget runs out and after 9 PM
-  const pct = limitMins ? todayMins / limitMins : 0
+  const pct = limitMins ? usedMins / limitMins : 0
   const autoLevel = settings.autoDim && isStudent && consent === 'granted'
     ? Math.min(20, Math.max(0, (pct - 0.5) / 0.5) * 20) + (new Date().getHours() >= 21 ? 10 : 0)
     : 0
@@ -210,7 +222,7 @@ export function ScreenTimeProvider({ children }) {
   const value = {
     enabled: isStudent, consent, setConsent, settings, setSettings,
     todayMins, continuousMins, glow, dismissGlow, takeBreak, triggerGlow, lastSync, syncNow: sync, requestNotifications, markLogged,
-    locked, lock, startLockBreak, finishLockBreak, overrideLock, dimLevel, autoLevel, limitMins,
+    locked, lock, startLockBreak, finishLockBreak, overrideLock, dimLevel, autoLevel, limitMins, usedMins, manualMins, setManualMins,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

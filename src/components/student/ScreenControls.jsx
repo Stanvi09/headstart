@@ -7,14 +7,15 @@ import { useState } from 'react'
 export function ScreenControls() {
   const st = useScreenTime()
   const s = st.settings
-  const pct = Math.min(100, (st.todayMins / st.limitMins) * 100)
+  const pct = Math.min(100, (st.usedMins / st.limitMins) * 100)
   return (
     <Card title="Screen controls" icon={SunDim} tone="warn" subtitle="Brightness, limit alerts and the limit lock for HeadStart">
       <div className="rounded-2xl bg-surface-2/70 p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-sm font-semibold text-muted">Today</span>
-          <span className="font-display text-xl font-bold tabular">{fmtMins(st.todayMins)} <span className="text-sm font-medium text-muted">/ {s.dailyLimitHours}h</span></span>
+          <span className="text-sm font-semibold text-muted">Screen time today</span>
+          <span className="font-display text-xl font-bold tabular">{fmtMins(st.usedMins)} <span className="text-sm font-medium text-muted">/ {s.dailyLimitHours}h</span></span>
         </div>
+        <p className="mt-0.5 text-xs text-muted">{fmtMins(st.todayMins)} counted in HeadStart{st.manualMins ? ` · ${fmtMins(st.manualMins)} entered from your phone` : ' · add your phone’s total on Today'}</p>
         <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface">
           <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--c-pain)' : pct >= 75 ? 'var(--c-screen)' : 'var(--c-water)' }} />
         </div>

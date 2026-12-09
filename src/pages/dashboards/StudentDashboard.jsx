@@ -102,6 +102,10 @@ export default function StudentDashboard({ section = '' }) {
     }
   }, [date, byDate])
 
+  // let the screen-time engine (alerts, lock, dimming) use the phone total the student entered
+  const manualToday = Math.round((Number(byDate[today]?.screen_time_hours) || 0) * 60)
+  useEffect(() => { st?.setManualMins?.(manualToday) }, [manualToday]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const prevTwo = [byDate[shiftDate(date, -1)], byDate[shiftDate(date, -2)]].filter((l) => l && l.sleep_hours != null)
   const live = computeRisk({ ...draft, auto_tracked_screen_mins: autoMins }, prevTwo)
   const tip = topTip(live.factors)
@@ -134,15 +138,15 @@ export default function StudentDashboard({ section = '' }) {
     if (data.risk_score >= PASS_RISK && data.pain_level >= PASS_PAIN) toast.info('Your Verifiable Health Pass is unlocked.')
   }
 
-  const quickAdd = async (field, delta) => {
+  const quickAdd = async (field, delta, absolute = false) => {
     setAdding(true)
     const cur = Number(byDate[today]?.[field]) || 0
-    const value = Math.round((cur + delta) * 100) / 100
+    const value = absolute ? delta : Math.round((cur + delta) * 100) / 100
     let data
     try { data = await api.upsertLog(uid, today, { [field]: value }) } catch (e) { setAdding(false); return toast.error(api.friendly(e)) }
     setAdding(false)
     setLogs((ls) => (ls.some((l) => l.log_date === today) ? ls.map((l) => (l.log_date === today ? data : l)) : [...ls, data]))
-    toast.success(field === 'hydration_liters' ? `Water today: ${value} L` : `Tea/coffee today: ${value}`)
+    toast.success(field === 'hydration_liters' ? `Water today: ${value} L` : field === 'screen_time_hours' ? `Screen time today: ${value}h. Your risk score is updated.` : `Tea/coffee today: ${value}`)
   }
 
   const attackOverlay = <AttackMode uid={uid} attack={activeAttack} open={attackOpen} onClose={() => setAttackOpen(false)} onChanged={() => { loadAttacks(); loadAlert() }} />
@@ -297,7 +301,7 @@ export default function StudentDashboard({ section = '' }) {
           <RingsCard sleep={t?.sleep_hours != null ? Number(t.sleep_hours) : null}
             water={t?.hydration_liters != null ? Number(t.hydration_liters) : null} caffeine={t?.caffeine_cups || 0}
             screenMins={Math.max(autoMins, (t?.screen_time_hours || 0) * 60)} screenLimitH={st?.settings.dailyLimitHours || 4}
-            onAdd={quickAdd} adding={adding} />
+            onAdd={quickAdd} adding={adding} manualScreenH={Number(t?.screen_time_hours) || 0} autoMins={autoMins} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

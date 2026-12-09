@@ -1,5 +1,6 @@
 import { Moon, Droplets, MonitorSmartphone, PenLine, Sparkles, Zap, Coffee } from 'lucide-react'
 import { ActivityRings, cx } from '../ui'
+import PhoneScreenTime from './PhoneScreenTime'
 import { riskLevel } from '../../lib/risk'
 import { fmtMins } from '../../lib/date'
 
@@ -56,7 +57,7 @@ export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog, 
 }
 
 /** Sleep / water / screen activity rings. */
-export function RingsCard({ sleep, water, screenMins, screenLimitH, caffeine = 0, onAdd, adding }) {
+export function RingsCard({ sleep, water, screenMins, screenLimitH, caffeine = 0, onAdd, adding, manualScreenH = 0, autoMins = 0 }) {
   const rings = [
     { label: 'Sleep', value: sleep ?? 0, max: 8, color: 'var(--c-sleep)', display: sleep != null ? `${sleep}h` : '—', goal: 'of 8h', icon: Moon },
     { label: 'Water', value: water ?? 0, max: 2.5, color: 'var(--c-water)', display: water != null ? `${water}L` : '—', goal: 'of 2.5L', icon: Droplets },
@@ -85,8 +86,9 @@ export function RingsCard({ sleep, water, screenMins, screenLimitH, caffeine = 0
           })}
         </ul>
       </div>
+      {onAdd && <PhoneScreenTime manualH={manualScreenH} autoMins={autoMins} saving={adding} onSave={(h) => onAdd('screen_time_hours', h, true)} />}
       {onAdd && (
-        <div className="mt-5 grid grid-cols-2 gap-2 border-t border-line pt-4">
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4">
           <button onClick={() => onAdd('hydration_liters', 0.25)} disabled={adding}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-bold transition hover:brightness-95 disabled:opacity-60 cursor-pointer"
             style={{ background: 'color-mix(in oklab, var(--c-water) 14%, transparent)', color: 'var(--c-water)' }}>
