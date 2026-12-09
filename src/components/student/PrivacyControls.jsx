@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ShieldCheck, Save } from 'lucide-react'
 import { Card, Button, Toggle, cx } from '../ui'
 import { PERMISSIONS, roleInfo } from '../../lib/roles'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 
 const PRESETS = {
@@ -22,11 +22,11 @@ export default function PrivacyControls({ profile, circle, onSaved }) {
   const set = (role, key, v) => setPs((p) => ({ ...p, [role]: { ...(p[role] || {}), [key]: v } }))
   const save = async () => {
     setBusy(true)
-    const { data, error } = await supabase.from('profiles').update({ privacy_settings: ps }).eq('id', profile.id).select().single()
-    setBusy(false)
-    if (error) return toast.error(error.message)
-    toast.success('Privacy settings saved. Changes apply instantly.')
-    onSaved(data)
+    try {
+      const data = await api.updateProfile(profile.id, { privacy_settings: ps })
+      toast.success('Privacy settings saved. Changes apply instantly.')
+      onSaved(data)
+    } catch (e) { toast.error(api.friendly(e)) } finally { setBusy(false) }
   }
 
   return (

@@ -1,40 +1,43 @@
 import { useState } from 'react'
-import { Radio, CheckCircle2, Users } from 'lucide-react'
+import { Radio, CheckCircle2, Users, MessageCircle } from 'lucide-react'
+import { WhatsAppAlert } from './HelpContacts'
 import { Card, Button, cx, toneClass } from '../ui'
 import { STATUS_TYPES, statusInfo } from '../../lib/alerts'
 import { roleInfo } from '../../lib/roles'
 import { timeAgo } from '../../lib/date'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
+import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 
 export default function StatusBroadcast({ uid, alert, circle, privacy, onChanged }) {
   const toast = useToast()
+  const { profile } = useAuth()
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(null)
+  const [wa, setWa] = useState(false)
   const active = alert?.is_active ? alert : null
   const audience = circle.filter((m) => privacy?.[m.role]?.live_alerts)
 
   const broadcast = async (type) => {
     setBusy(type)
-    const { error } = await supabase.from('live_alerts').upsert({
-      student_id: uid, status_type: type, message: msg.trim() || null, is_active: true,
-      updated_at: new Date().toISOString(), ack_by: null, ack_name: null, ack_at: null,
-    }, { onConflict: 'student_id' })
+    try { await api.broadcastStatus(profile, type, msg.trim()) } catch (e) { setBusy(null); return toast.error(api.friendly(e)) }
     setBusy(null)
-    if (error) return toast.error(error.message)
     toast.success(audience.length ? `Broadcast to ${audience.length} people in your circle` : 'Status set. Add people to your care circle so they can see it.')
     setMsg(''); onChanged()
   }
   const clear = async () => {
     setBusy('clear')
-    const { error } = await supabase.from('live_alerts').update({ is_active: false, updated_at: new Date().toISOString() }).eq('student_id', uid)
+    await api.clearStatus(uid)
     setBusy(null)
-    if (error) toast.error(error.message); else { toast.success('Marked as okay'); onChanged() }
+    toast.success('Marked as okay'); onChanged()
   }
 
   const info = active && statusInfo(active.status_type)
   return (
-    <Card title="One-click status" icon={Radio} subtitle="Instantly updates your roommate, lab assistant & others you allow.">
+    <Card title="One-click status" icon={Radio} subtitle="Instantly updates your roommate, lab assistant & others you allow."
+      action={<Button size="sm" icon={MessageCircle} className="!bg-[#25D366] !text-white" onClick={() => setWa(true)}>WhatsApp</Button>}>
+      <WhatsAppAlert open={wa} onClose={() => setWa(false)} uid={uid} name={profile?.full_name?.split(' ')[0] || 'me'}
+        status={active?.status_type || 'I need some help'} detail={active?.message || ''} />
       {active ? (
         <div className={cx('mb-4 rounded-xl p-3.5 fade-up', toneClass(info.tone))}>
           <div className="flex items-center justify-between gap-2">

@@ -5,7 +5,7 @@ import { PageHeader, Card, Stat, Badge, Avatar, Button, EmptyState, Spinner, cx,
 import TriggerCharts from '../../components/TriggerCharts'
 import { useMyStudents } from '../../lib/useMyStudents'
 import { useLiveAlerts } from '../../lib/useLiveAlerts'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
 import { localDate, shiftDate, shortDay, timeAgo } from '../../lib/date'
 import { summarize, overuseLevel } from '../../lib/clinical'
 import { heuristicTriggerWeights } from '../../lib/insights'
@@ -25,16 +25,19 @@ export default function DoctorDashboard() {
   const [attacks, setAttacks] = useState([])
 
   useEffect(() => {
-    supabase.from('habit_logs').select('*').gte('log_date', shiftDate(localDate(), -13)).order('log_date')
-      .then(({ data }) => setAllLogs(data || []))
-  }, [])
+    if (!patients.length) return
+    const since = shiftDate(localDate(), -13)
+    Promise.all(patients.map((p) => api.getLogs(p.student_id).catch(() => [])))
+      .then((all) => setAllLogs(all.flat().filter((l) => l.log_date >= since)))
+  }, [patients.length]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!selected && patients.length) setSelected(patients[0].student_id) }, [patients, selected])
   useEffect(() => {
     if (!selected) return
-    supabase.from('diary_entries').select('*').eq('student_id', selected).order('log_date', { ascending: false }).limit(10)
-      .then(({ data }) => setDiary(data || []))
-    supabase.from('migraine_attacks').select('*').eq('student_id', selected).gte('started_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('started_at', { ascending: false })
-      .then(({ data }) => setAttacks(data || []))
+    const p = patients.find((x) => x.student_id === selected)
+    if (p?.permissions?.diary) api.getDiary(selected).then((d) => setDiary(d.sort((a, b) => b.log_date.localeCompare(a.log_date)).slice(0, 10))).catch(() => setDiary([]))
+    else setDiary([])
+    const since = new Date(Date.now() - 30 * 864e5).toISOString()
+    api.listAttacks(selected).then((a) => setAttacks(a.filter((x) => x.started_at >= since))).catch(() => setAttacks([]))
   }, [selected])
 
   const byPatient = useMemo(() => allLogs.reduce((m, l) => ((m[l.student_id] ||= []).push(l), m), {}), [allLogs])

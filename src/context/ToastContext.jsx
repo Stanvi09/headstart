@@ -10,7 +10,7 @@ export function ToastProvider({ children }) {
   const dismiss = useCallback((tid) => setToasts((t) => t.filter((x) => x.id !== tid)), [])
   const push = useCallback((message, tone = 'ok', ms = 4200) => {
     const tid = ++id
-    setToasts((t) => [...t, { id: tid, message, tone }])
+    setToasts((t) => [...t.slice(-1), { id: tid, message, tone }])
     setTimeout(() => dismiss(tid), ms)
   }, [dismiss])
   const toast = useMemo(() => ({ success: (m) => push(m, 'ok'), error: (m) => push(m, 'danger', 6000), info: (m) => push(m, 'info') }), [push])

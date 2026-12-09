@@ -3,25 +3,22 @@ import { Inbox, CheckCircle2, Users, Clock } from 'lucide-react'
 import { PageHeader, Stat, Card } from '../../components/ui'
 import PassQueue, { VerifyCode } from '../../components/PassQueue'
 import { useMyStudents } from '../../lib/useMyStudents'
-import { useRealtime } from '../../lib/useRealtime'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
 import { useAuth } from '../../context/AuthContext'
 
 export default function ProfessorDashboard() {
   const { profile } = useAuth()
   const { students, byId } = useMyStudents()
   const [stats, setStats] = useState({ pending: 0, approved: 0, active: 0 })
-  const loadStats = async () => {
-    const { data } = await supabase.from('health_passes').select('status, expires_at, approved_at').eq('target_role', 'professor')
+  useEffect(() => api.watchPassesForMe(profile.id, (all) => {
+    const data = all.filter((p) => p.target_role === 'professor')
     const now = new Date()
     setStats({
       pending: (data || []).filter((p) => p.status === 'pending').length,
       approved: (data || []).filter((p) => p.status === 'approved' && new Date(p.approved_at) > new Date(now - 7 * 864e5)).length,
       active: (data || []).filter((p) => p.status === 'approved' && new Date(p.expires_at) > now).length,
     })
-  }
-  useEffect(() => { loadStats() }, [])
-  useRealtime('health_passes', loadStats)
+  }), [profile.id])
 
   return (
     <div>

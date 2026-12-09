@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { supabase } from '../lib/supabaseClient'
+import * as api from '../lib/api'
 import { localDate, fmtMins } from '../lib/date'
 import { useAuth } from './AuthContext'
 import { useToast } from './ToastContext'
@@ -27,7 +27,7 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } cat
 export function ScreenTimeProvider({ children }) {
   const { user, profile } = useAuth()
   const toast = useToast()
-  const uid = user?.id
+  const uid = user?.uid || profile?.id
   const isStudent = profile?.role === 'student'
 
   const [consent, setConsentState] = useState(null) // 'granted' | 'declined' | null
@@ -41,7 +41,7 @@ export function ScreenTimeProvider({ children }) {
 
   const secs = useRef(0), pending = useRef(0), cont = useRef(0)
   const lastInput = useRef(Date.now()), lastActive = useRef(Date.now())
-  const snoozeUntil = useRef(0), serverMins = useRef(0), day = useRef(localDate())
+  const snoozeUntil = useRef(Date.now() + 2 * 60000), serverMins = useRef(0), day = useRef(localDate())
 
   // load per-user state
   useEffect(() => {
@@ -55,11 +55,10 @@ export function ScreenTimeProvider({ children }) {
     const saved = read(`hs_st_${uid}_${day.current}`, { secs: 0, pending: 0 })
     secs.current = saved.secs; pending.current = saved.pending
     setTodayMins(Math.round(saved.secs / 60))
-    supabase.from('habit_logs').select('auto_tracked_screen_mins').eq('student_id', uid).eq('log_date', day.current).maybeSingle()
-      .then(({ data }) => {
-        serverMins.current = data?.auto_tracked_screen_mins || 0
-        setTodayMins((m) => Math.max(m, serverMins.current))
-      })
+    api.getLogs(uid).then((logs) => {
+      serverMins.current = logs.find((l) => l.log_date === day.current)?.auto_tracked_screen_mins || 0
+      setTodayMins((m) => Math.max(m, serverMins.current))
+    }).catch(() => {})
   }, [uid, isStudent])
 
   const setConsent = (v) => { setConsentState(v); write(`hs_consent_${uid}`, v) }
@@ -74,18 +73,24 @@ export function ScreenTimeProvider({ children }) {
     return () => { evs.forEach((e) => window.removeEventListener(e, mark)); document.removeEventListener('visibilitychange', mark) }
   }, [])
 
-  const sync = useCallback(async () => {
-    if (!uid || pending.current < 60) return
+  // Batches whole minutes and syncs every ~3 minutes (keeps Firestore writes low on the free plan).
+  const sync = useCallback(async (force = false) => {
+    if (!uid || pending.current < (force ? 60 : 180)) return
     const delta = Math.min(30, Math.floor(pending.current / 60))
-    const { data, error } = await supabase.rpc('add_screen_minutes', { p_delta: delta, p_date: day.current })
-    if (!error) {
+    try {
+      const row = await api.upsertLog(uid, day.current, {}, { addScreenMins: delta })
       pending.current -= delta * 60
-      serverMins.current = data
+      serverMins.current = row.auto_tracked_screen_mins
       setLastSync(new Date())
-      setTodayMins(Math.max(Math.round(secs.current / 60), data))
+      setTodayMins(Math.max(Math.round(secs.current / 60), row.auto_tracked_screen_mins))
       write(`hs_st_${uid}_${day.current}`, { secs: secs.current, pending: pending.current })
-    }
+    } catch { /* offline: keep pending and retry */ }
   }, [uid])
+  useEffect(() => {
+    const flush = () => { if (document.visibilityState === 'hidden') sync(true) }
+    document.addEventListener('visibilitychange', flush)
+    return () => document.removeEventListener('visibilitychange', flush)
+  }, [sync])
 
   // main tracking loop
   useEffect(() => {
@@ -104,7 +109,7 @@ export function ScreenTimeProvider({ children }) {
       const mins = Math.max(Math.round(secs.current / 60), serverMins.current)
       setTodayMins(mins)
       setContinuousMins(Math.floor(cont.current / 60))
-      if (pending.current >= 60) sync()
+      if (pending.current >= 180) sync()
     }, TICK_S * 1000)
     return () => clearInterval(t)
   }, [uid, isStudent, consent, sync])
@@ -188,7 +193,7 @@ export function ScreenTimeProvider({ children }) {
   // in-app dimming: manual level, plus auto-dim as the budget runs out and after 9 PM
   const pct = limitMins ? todayMins / limitMins : 0
   const autoLevel = settings.autoDim && isStudent && consent === 'granted'
-    ? Math.min(35, Math.max(0, (pct - 0.5) / 0.5) * 35) + (new Date().getHours() >= 21 ? 10 : 0)
+    ? Math.min(20, Math.max(0, (pct - 0.5) / 0.5) * 20) + (new Date().getHours() >= 21 ? 10 : 0)
     : 0
   const dimLevel = Math.min(70, Math.max(settings.dimLevel || 0, autoLevel))
 

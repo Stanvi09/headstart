@@ -13,7 +13,7 @@ export default function RoommateDashboard() {
   const toast = useToast()
   const { students, byId, loading } = useMyStudents()
   const { alerts, acknowledge } = useLiveAlerts((a) => toast.info(`${byId[a.student_id]?.full_name?.split(' ')[0] || 'Your friend'} needs: ${a.status_type}`))
-  const ack = async (id) => { const e = await acknowledge(id); if (e) toast.error(e.message); else toast.success('They’ll see that you’re on your way') }
+  const ack = async (sid) => { const e = await acknowledge(sid); if (e) toast.error(e.message); else toast.success('They’ll see that you’re on your way') }
 
   const sorted = [...students].sort((a, b) => Number(!!alerts[b.student_id]?.is_active) - Number(!!alerts[a.student_id]?.is_active))
   return (
@@ -45,7 +45,7 @@ export default function RoommateDashboard() {
                     <div className="mt-3 flex items-center gap-3">
                       {a.ack_name
                         ? <span className="text-sm font-semibold">✓ {a.ack_name} is on it · {timeAgo(a.ack_at)}</span>
-                        : <Button icon={HandHeart} onClick={() => ack(a.id)}>I'm on it</Button>}
+                        : <Button icon={HandHeart} onClick={() => ack(s.student_id)}>I'm on it</Button>}
                     </div>
                   </div>
                 )}

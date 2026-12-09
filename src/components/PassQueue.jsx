@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, Check, X, Inbox, Search, ShieldCheck, Clock } from 'lucide-react'
-import { supabase } from '../lib/supabaseClient'
-import { useRealtime } from '../lib/useRealtime'
+import * as api from '../lib/api'
+import { useAuth } from '../context/AuthContext'
 import { timeAgo, timeLeft, fmtMins } from '../lib/date'
 import { useToast } from '../context/ToastContext'
 import { Card, Button, Badge, Tabs, EmptyState, Avatar, Input, Spinner, PrivacyNote, cx } from './ui'
@@ -14,15 +14,15 @@ function PassRow({ pass, student, onReview }) {
   return (
     <div className="rounded-2xl border border-line p-4 fade-up">
       <div className="flex flex-wrap items-start gap-3">
-        <Avatar name={student?.full_name} />
+        <Avatar name={student?.full_name || pass.student_name} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-semibold">{student?.full_name || 'Student'}</p>
+            <p className="font-semibold">{student?.full_name || pass.student_name || 'Student'}</p>
             <Badge tone="ok" icon={ShieldCheck}>Server-verified</Badge>
             <Badge tone="danger">Risk {pass.risk_score}%</Badge>
             <Badge tone="warn">Pain {pass.pain_level}/10</Badge>
           </div>
-          <p className="text-xs text-muted">{student?.department_or_hostel} · requested {timeAgo(pass.created_at)} · code <span className="font-mono font-semibold">{pass.verification_code}</span></p>
+          <p className="text-xs text-muted">{student?.department_or_hostel || pass.student_dept} · requested {timeAgo(pass.created_at)} · code <span className="font-mono font-semibold">{pass.verification_code}</span></p>
           <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-sm"><b>Verified triggers:</b> {pass.verified_trigger_summary}</p>
           {pass.screen_proof_mins > 0 && <p className="mt-1 text-xs text-muted">Includes {fmtMins(pass.screen_proof_mins)} of auto-tracked screen exposure.</p>}
           {pass.request_note && <p className="mt-2 text-sm"><span className="text-muted">Request:</span> “{pass.request_note}”</p>}
@@ -51,8 +51,8 @@ export function VerifyCode() {
   const [res, setRes] = useState(undefined)
   const check = async (e) => {
     e.preventDefault()
-    const { data } = await supabase.rpc('verify_pass', { p_code: code })
-    setRes(data?.[0] || null)
+    const data = await api.verifyPassCode(code).catch(() => null)
+    setRes(data || null)
   }
   return (
     <Card title="Verify a pass code" icon={Search} subtitle="For students outside your circle who show you a code.">
@@ -74,23 +74,21 @@ export function VerifyCode() {
 
 export default function PassQueue({ targetRole, byId, title = 'Health Pass queue' }) {
   const toast = useToast()
+  const { profile } = useAuth()
   const [passes, setPasses] = useState(null)
   const [tab, setTab] = useState('pending')
-  const load = useCallback(async () => {
-    const { data } = await supabase.from('health_passes').select('*').eq('target_role', targetRole).order('created_at', { ascending: false }).limit(100)
-    setPasses(data || [])
-  }, [targetRole])
-  useEffect(() => { load() }, [load])
-  useRealtime('health_passes', (p) => {
-    load()
-    if (p.eventType === 'INSERT') toast.info('New Health Pass request received')
-  })
+  const seen = useRef(null)
+  useEffect(() => api.watchPassesForMe(profile.id, (all) => {
+    const mine = all.filter((p) => p.target_role === targetRole)
+    if (seen.current && mine.some((p) => !seen.current.has(p.id))) toast.info('New Health Pass request received')
+    seen.current = new Set(mine.map((p) => p.id))
+    setPasses(mine)
+  }), [profile.id, targetRole, toast])
 
   const review = async (id, status, note) => {
-    const { error } = await supabase.from('health_passes').update({ status, review_note: note.trim() || null }).eq('id', id)
-    if (error) return toast.error(error.message)
+    const pass = passes.find((p) => p.id === id)
+    try { await api.reviewPass(pass, profile, status, note.trim()) } catch (e) { return toast.error(api.friendly(e)) }
     toast.success(status === 'approved' ? 'Approved. The student sees it instantly.' : 'Pass declined.')
-    load()
   }
 
   if (!passes) return <Spinner />

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Grid3x3, Moon, Activity, CalendarRange, Lightbulb, ShieldCheck, LineChart as LineIcon } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { PageHeader, Card, Stat, Spinner, Tabs, EmptyState, PrivacyNote, cx } from '../../components/ui'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
 import { localDate, shiftDate, shortDay, weekday } from '../../lib/date'
 import { EXAM_WINDOW } from '../../data/campus'
 
@@ -16,7 +16,7 @@ export default function CounselorDashboard() {
   const [rows, setRows] = useState(null)
   const [metric, setMetric] = useState('sleep_deprived_pct')
   const [hover, setHover] = useState(null)
-  useEffect(() => { supabase.rpc('campus_burnout_heatmap', { p_days: 14 }).then(({ data }) => setRows(data || [])) }, [])
+  useEffect(() => { api.campusHeatmap(14).then(setRows).catch(() => setRows([])) }, [])
 
   const today = localDate()
   const days = Array.from({ length: 14 }, (_, i) => shiftDate(today, i - 13))

@@ -3,7 +3,8 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { LogIn, MailWarning, CheckCircle2, Sparkles } from 'lucide-react'
 import AuthLayout from '../components/AuthLayout'
 import { Button, Field, Input, PasswordInput } from '../components/ui'
-import { supabase, DEMO_MODE } from '../lib/supabaseClient'
+import { DEMO_MODE } from '../lib/firebase'
+import * as api from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { ROLES, roleHome } from '../lib/roles'
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../lib/demo'
@@ -18,7 +19,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [unverified, setUnverified] = useState(false)
   const [resent, setResent] = useState('')
-  const [verifiedBanner] = useState(() => /type=signup|access_token|code=/.test(window.location.href))
+  const [verifiedBanner] = useState(() => /mode=verifyEmail|verified=1/.test(window.location.href))
   const [resetSent, setResetSent] = useState(false)
 
   useEffect(() => { document.title = 'Sign in · HeadStart' }, [])
@@ -33,27 +34,27 @@ export default function Login() {
     setErrors(e); setUnverified(false)
     if (Object.keys(e).length) return
     setLoading(true)
-    const { data, error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password })
-    if (error) {
+    try {
+      const u = await api.signIn(normalizeEmail(email), password)
+      const p = await loadProfile(u)
       setLoading(false)
-      if (/not confirmed/i.test(error.message)) { setUnverified(true); return }
-      setErrors({ form: /invalid login/i.test(error.message) ? 'Incorrect email or password. Remember: passwords are case-sensitive.' : error.message })
-      return
+      navigate(roleHome(p?.role))
+    } catch (e) {
+      setLoading(false)
+      if (e.code === 'unverified') { setUnverified(true); return }
+      setErrors({ form: api.friendly(e) })
     }
-    const p = await loadProfile(data.user)
-    setLoading(false)
-    navigate(roleHome(p?.role || data.user.user_metadata?.role))
   }
 
   const resend = async () => {
-    const { error } = await supabase.auth.resend({ type: 'signup', email: normalizeEmail(email), options: { emailRedirectTo: window.location.origin + '/login' } })
-    setResent(error ? error.message : 'sent')
+    try { await api.resendVerification(normalizeEmail(email), password); setResent('sent') }
+    catch (e) { setResent(api.friendly(e)) }
   }
 
   const forgot = async () => {
     if (!isValidEmail(email)) { setErrors({ email: 'Enter your email above first, then click "Forgot password?".' }); return }
-    const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: window.location.origin + '/reset-password' })
-    if (error) setErrors({ form: error.message }); else setResetSent(true)
+    try { await api.resetPassword(normalizeEmail(email)); setResetSent(true) }
+    catch (e) { setErrors({ form: api.friendly(e) }) }
   }
 
   const fillDemo = (role) => { setEmail(DEMO_ACCOUNTS[role]); setPassword(DEMO_PASSWORD); setErrors({}) }
@@ -97,7 +98,7 @@ export default function Login() {
       {DEMO_MODE && (
         <div className="mt-8 rounded-2xl border border-dashed border-line p-4">
           <p className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={15} className="text-brand" /> Demo accounts</p>
-          <p className="mt-0.5 text-xs text-muted">Click a role to fill its login (password <code>{DEMO_PASSWORD}</code>).</p>
+          <p className="mt-0.5 text-xs text-muted">Click a role to fill its login (password <code>{DEMO_PASSWORD}</code>). First time? <Link to="/setup-demo" className="font-semibold text-brand hover:underline">Set up demo data</Link>.</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {ROLES.map((r) => (
               <button key={r.value} type="button" onClick={() => fillDemo(r.value)}

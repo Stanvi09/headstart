@@ -5,7 +5,7 @@ import AuthLayout from '../components/AuthLayout'
 import { Button, Field, Input, PasswordInput, inputClass, cx } from '../components/ui'
 
 const BAR = { danger: 'bg-danger', warn: 'bg-warn', ok: 'bg-ok' }
-import { supabase } from '../lib/supabaseClient'
+import * as api from '../lib/api'
 import { ROLES, roleHome } from '../lib/roles'
 import { isValidEmail, normalizeEmail, passwordStrength } from '../lib/validation'
 
@@ -34,27 +34,21 @@ export default function Register() {
     if (!validate()) return
     setLoading(true)
     const email = normalizeEmail(form.email)
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password: form.password,
-      options: {
-        data: { full_name: form.fullName.trim(), role: form.role },
-        emailRedirectTo: window.location.origin + '/login',
-      },
-    })
-    setLoading(false)
-    if (error) { setErrors({ form: error.message }); return }
-    if (data.user && data.user.identities?.length === 0) {
-      setErrors({ form: 'An account with this email already exists. Try signing in instead.' }); return
+    try {
+      const r = await api.signUp({ email, password: form.password, fullName: form.fullName.trim(), role: form.role })
+      setLoading(false)
+      if (!r.needsVerification) { navigate(roleHome(form.role)); return }
+      setSentTo(email)
+    } catch (e) {
+      setLoading(false)
+      setErrors({ form: api.friendly(e) })
     }
-    if (data.session) { navigate(roleHome(form.role)); return } // email confirmation disabled
-    setSentTo(email)
   }
 
   const resend = async () => {
     setResendState('sending')
-    const { error } = await supabase.auth.resend({ type: 'signup', email: sentTo, options: { emailRedirectTo: window.location.origin + '/login' } })
-    setResendState(error ? error.message : 'sent')
+    try { await api.resendVerification(sentTo, form.password); setResendState('sent') }
+    catch (e) { setResendState(api.friendly(e)) }
   }
 
   if (sentTo) {

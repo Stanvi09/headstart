@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Zap, X, Pill, Check, Siren, Timer, StopCircle, Radio, Glasses } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Zap, X, Pill, Check, Siren, Timer, StopCircle, Radio, Glasses, MessageCircle } from 'lucide-react'
+import { WhatsAppAlert } from './HelpContacts'
 import { Button, Slider, Toggle, cx } from '../ui'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
+import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { useToast } from '../../context/ToastContext'
 import { RED_FLAGS, EMERGENCY } from '../../data/campus'
@@ -45,6 +48,7 @@ function Breathing() {
  */
 export default function AttackMode({ uid, attack, open, onClose, onChanged }) {
   const { setAmber } = useTheme()
+  const { profile } = useAuth()
   const toast = useToast()
   const [pain, setPain] = useState(6)
   const [tell, setTell] = useState(true)
@@ -54,6 +58,8 @@ export default function AttackMode({ uid, attack, open, onClose, onChanged }) {
   const [ending, setEnding] = useState(false)
   const [helped, setHelped] = useState('')
   const [notes, setNotes] = useState('')
+  const [wa, setWa] = useState(false)
+  const [waAuto, setWaAuto] = useState(true)
 
   useEffect(() => { if (!open || !attack) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [open, attack])
   useEffect(() => { if (attack) setPain(attack.peak_pain) }, [attack])
@@ -61,42 +67,41 @@ export default function AttackMode({ uid, attack, open, onClose, onChanged }) {
   if (!open) return null
 
   const update = async (patch) => {
-    const { error } = await supabase.from('migraine_attacks').update(patch).eq('id', attack.id)
-    if (error) toast.error(error.message); else onChanged()
+    try { await api.updateAttack(attack.id, patch); onChanged() } catch (e) { toast.error(api.friendly(e)) }
   }
 
   const start = async () => {
     setBusy(true)
-    const { error } = await supabase.from('migraine_attacks').insert({ student_id: uid, peak_pain: pain, started_at: new Date().toISOString() })
-    if (!error && tell) {
-      await supabase.from('live_alerts').upsert({
-        student_id: uid, status_type: 'Photophobia / Needs Quiet', message: `Migraine attack started (pain ${pain}/10).`, is_active: true,
-        updated_at: new Date().toISOString(), ack_by: null, ack_name: null, ack_at: null,
-      }, { onConflict: 'student_id' })
-    }
+    try {
+      await api.startAttack(uid, pain)
+      if (tell) await api.broadcastStatus(profile, 'Photophobia / Needs Quiet', `Migraine attack started (pain ${pain}/10).`)
+    } catch (e) { setBusy(false); return toast.error(api.friendly(e)) }
     if (dim) setAmber(true)
     setBusy(false)
-    if (error) return toast.error(error.message)
+    if (waAuto) setWa(true)
     toast.info(tell ? 'Attack Mode on. Your care circle has been told.' : 'Attack Mode on.')
     onChanged()
   }
 
   const toggleRelief = (k) => update({ relief: attack.relief.includes(k) ? attack.relief.filter((x) => x !== k) : [...attack.relief, k] })
-  const tookMed = () => update({ med_taken_at: new Date().toISOString(), relief: attack.relief.includes('medicine') ? attack.relief : [...attack.relief, 'medicine'] })
+  const tookMed = () => update({ med_taken_at: 'now', relief: attack.relief.includes('medicine') ? attack.relief : [...attack.relief, 'medicine'] })
 
   const finish = async () => {
     setBusy(true)
     const ended = new Date()
-    const { error } = await supabase.from('migraine_attacks').update({ ended_at: ended.toISOString(), peak_pain: Math.max(pain, attack.peak_pain), helped: helped || null, notes: notes.trim() || null }).eq('id', attack.id)
-    await supabase.from('live_alerts').update({ is_active: false, updated_at: ended.toISOString() }).eq('student_id', uid)
+    try {
+      await api.updateAttack(attack.id, { ended_at: 'now', peak_pain: Math.max(pain, attack.peak_pain), helped: helped || null, notes: notes.trim() || null })
+      await api.clearStatus(uid)
+    } catch (e) { setBusy(false); return toast.error(api.friendly(e)) }
     setBusy(false)
-    if (error) return toast.error(error.message)
     toast.success(`Attack logged: ${fmtElapsed(ended - new Date(attack.started_at))}. Rest well.`)
     setHelped(''); setNotes(''); onChanged(); onClose()
   }
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[80] overflow-y-auto bg-bg">
+      <WhatsAppAlert open={wa} onClose={() => setWa(false)} uid={uid} name={profile?.full_name?.split(' ')[0] || 'me'}
+        status="I’m having a migraine attack" detail={`pain ${pain}/10, I need a dark, quiet room`} />
       <div className="mx-auto flex min-h-full max-w-2xl flex-col px-5 pb-10 pt-5 sm:pt-10">
         <div className="mb-6 flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 rounded-full bg-danger-soft px-3 py-1.5 text-sm font-bold text-danger"><Zap size={16} /> Attack Mode</span>
@@ -115,6 +120,7 @@ export default function AttackMode({ uid, attack, open, onClose, onChanged }) {
             <div className="space-y-4 rounded-2xl bg-surface p-5 shadow-card">
               <Toggle checked={tell} onChange={setTell} label="Tell my care circle" description="Sends “Photophobia / Needs Quiet” to the people you allow" />
               <Toggle checked={dim} onChange={setDim} label="Switch to migraine-safe mode" description="Warm, low-glare colors" />
+              <Toggle checked={waAuto} onChange={setWaAuto} label="Alert my WhatsApp contacts" description="Opens a ready-to-send message for family, friends or your doctor" />
             </div>
             <Button size="lg" variant="danger" icon={Zap} loading={busy} onClick={start} className="w-full">Start Attack Mode</Button>
           </div>
@@ -125,6 +131,9 @@ export default function AttackMode({ uid, attack, open, onClose, onChanged }) {
               <p className="mt-1 font-display text-[44px] font-bold leading-none tabular">{fmtElapsed(now - new Date(attack.started_at))}</p>
               <p className="mt-2 text-sm text-muted">Started {new Date(attack.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
             </div>
+            <button onClick={() => setWa(true)} className="flex w-full items-center gap-3 rounded-2xl bg-[#25D366] px-4 py-3 text-left font-semibold text-white shadow-card cursor-pointer">
+              <MessageCircle size={20} className="shrink-0" /><span className="flex-1">Alert family & friends on WhatsApp</span>
+            </button>
             <div className="rounded-2xl bg-surface p-5 shadow-card">
               <Slider label="Pain right now" value={pain} onChange={(v) => { setPain(v); if (v > attack.peak_pain) update({ peak_pain: v }) }} min={0} max={10} unit="/10" color="var(--c-pain)" valueTone={pain >= 7 ? 'danger' : pain >= 4 ? 'warn' : 'ok'} />
             </div>
@@ -184,6 +193,7 @@ export default function AttackMode({ uid, attack, open, onClose, onChanged }) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

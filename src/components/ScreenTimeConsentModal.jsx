@@ -16,7 +16,7 @@ export default function ScreenTimeConsentModal() {
           </p>
         </div>
         <ul className="space-y-2 rounded-xl bg-surface-2 p-4 text-sm text-muted">
-          <li className="flex gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-ok" />Counts only <b className="text-ink">minutes</b> while this tab is visible and you're active. No keystrokes, sites or content.</li>
+          <li className="flex gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-ok" /><span>Counts only <b className="text-ink">minutes</b> while this tab is visible and you're active. No keystrokes, sites or content.</span></li>
           <li className="flex gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-ok" />Pauses automatically after 5 minutes idle or when you switch tabs.</li>
           <li className="flex gap-2"><SlidersHorizontal size={16} className="mt-0.5 shrink-0 text-ok" />Add phone/laptop time from other apps with the manual slider anytime.</li>
         </ul>

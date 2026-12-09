@@ -1,23 +1,25 @@
-import { useCallback, useEffect, useState } from 'react'
-import { supabase } from './supabaseClient'
-import { useRealtime } from './useRealtime'
+import { useEffect, useRef, useState } from 'react'
+import * as api from './api'
+import { useAuth } from '../context/AuthContext'
 
-/** Live alerts the current user may see (RLS-filtered), kept fresh via Supabase Realtime. */
+/** Live alerts shared with me, updated in real time. */
 export function useLiveAlerts(onNew) {
+  const { profile } = useAuth()
   const [alerts, setAlerts] = useState({})
-  const load = useCallback(async () => {
-    const { data } = await supabase.from('live_alerts').select('*')
-    setAlerts(Object.fromEntries((data || []).map((a) => [a.student_id, a])))
-  }, [])
-  useEffect(() => { load() }, [load])
-  useRealtime('live_alerts', (p) => {
-    load()
-    if (p.new?.is_active && (p.eventType === 'INSERT' || p.old?.status_type !== p.new?.status_type || !p.old?.is_active)) onNew?.(p.new)
-  })
-  const acknowledge = async (alertId) => {
-    const { error } = await supabase.rpc('acknowledge_alert', { p_alert: alertId })
-    if (!error) load()
-    return error
+  const prev = useRef(null)
+  const cb = useRef(onNew); cb.current = onNew
+  useEffect(() => api.watchAlertsForMe(profile.id, (map) => {
+    if (prev.current) {
+      for (const a of Object.values(map)) {
+        const old = prev.current[a.student_id]
+        if (a.is_active && (!old || !old.is_active || old.status_type !== a.status_type)) cb.current?.(a)
+      }
+    }
+    prev.current = map
+    setAlerts(map)
+  }), [profile.id])
+  const acknowledge = async (studentId) => {
+    try { await api.acknowledgeAlert(studentId, profile); return null } catch (e) { return e }
   }
-  return { alerts, reload: load, acknowledge }
+  return { alerts, acknowledge }
 }

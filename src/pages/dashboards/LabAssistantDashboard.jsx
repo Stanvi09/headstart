@@ -6,8 +6,7 @@ import { useMyStudents } from '../../lib/useMyStudents'
 import { useLiveAlerts } from '../../lib/useLiveAlerts'
 import { statusInfo } from '../../lib/alerts'
 import { timeAgo, timeLeft } from '../../lib/date'
-import { supabase } from '../../lib/supabaseClient'
-import { useRealtime } from '../../lib/useRealtime'
+import * as api from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { useAuth } from '../../context/AuthContext'
 
@@ -25,18 +24,16 @@ export default function LabAssistantDashboard() {
   const [labPasses, setLabPasses] = useState({})
   const [done, setDone] = useState({})
 
-  const loadPasses = async () => {
-    const { data } = await supabase.from('health_passes').select('student_id, expires_at').eq('target_role', 'lab_assistant').eq('status', 'approved').gt('expires_at', new Date().toISOString())
-    setLabPasses(Object.fromEntries((data || []).map((p) => [p.student_id, p])))
-  }
-  useEffect(() => { loadPasses() }, [])
-  useRealtime('health_passes', loadPasses)
+  useEffect(() => api.watchPassesForMe(profile.id, (all) => {
+    const now = new Date().toISOString()
+    setLabPasses(Object.fromEntries(all.filter((p) => p.target_role === 'lab_assistant' && p.status === 'approved' && p.expires_at > now).map((p) => [p.student_id, p])))
+  }), [profile.id])
 
   const rows = students.map((s) => ({ ...s, alert: alerts[s.student_id]?.is_active ? alerts[s.student_id] : null, pass: labPasses[s.student_id] }))
     .sort((a, b) => Number(!!b.alert) - Number(!!a.alert) || Number(!!b.pass) - Number(!!a.pass))
   const flagged = rows.filter((r) => r.alert || r.pass)
 
-  const ack = async (id) => { const e = await acknowledge(id); if (e) toast.error(e.message); else toast.success('Student notified that you’re on it') }
+  const ack = async (sid) => { const e = await acknowledge(sid); if (e) toast.error(e.message); else toast.success('Student notified that you’re on it') }
   const toggle = (sid, k) => setDone((d) => ({ ...d, [sid]: { ...d[sid], [k]: !d[sid]?.[k] } }))
 
   return (
@@ -81,7 +78,7 @@ export default function LabAssistantDashboard() {
                         <span className="flex-1" />
                         {r.alert && (r.alert.ack_name
                           ? <span className="text-xs font-semibold text-ok">✓ {r.alert.ack_name} responded</span>
-                          : <Button size="sm" icon={HandHeart} onClick={() => ack(r.alert.id)}>I'm on it</Button>)}
+                          : <Button size="sm" icon={HandHeart} onClick={() => ack(r.student_id)}>I'm on it</Button>)}
                       </div>
                     </div>
                   )}

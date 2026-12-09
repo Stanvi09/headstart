@@ -1,0 +1,177 @@
+rules_version = '2';
+// HeadStart Firestore security rules.
+// Paste into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function path(p) { return /databases/$(database)/documents/$(p); }
+    function myRole() { return get(/databases/$(database)/documents/users/$(uid())).data.role; }
+    function isStudent() { return signedIn() && myRole() == 'student'; }
+    function ownsId(docId) { return signedIn() && docId.split('_')[0] == uid(); }
+    // I am in this student's care circle
+    function linked(studentId) {
+      return exists(/databases/$(database)/documents/careLinks/$(studentId + '_' + uid()));
+    }
+    // ...and the student's privacy settings let my role see `res`
+    function allows(studentId, res) {
+      return linked(studentId) &&
+        get(/databases/$(database)/documents/users/$(studentId)).data.privacy_settings
+          .get(myRole(), {}).get(res, false) == true;
+    }
+    function canSee(studentId, res) { return signedIn() && (studentId == uid() || allows(studentId, res)); }
+    function unchanged(keys) { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Weighted risk engine (mirrors src/lib/risk.js). Clients compute it; the rules re-check it.
+    function baseRisk(d) {
+      let sleep = d.get('sleep_hours', null);
+      let hyd = d.get('hydration_liters', null);
+      return (sleep != null && sleep < 5 ? 30 : 0)
+        + ((d.get('screen_time_hours', 0) > 4 || d.get('auto_tracked_screen_mins', 0) > 240) ? 25 : 0)
+        + (d.get('skipped_meals', false) == true ? 20 : 0)
+        + ((d.get('caffeine_cups', 0) > 3 || (hyd != null && hyd < 1.5)) ? 15 : 0);
+    }
+    function validRisk(d) {
+      let b = baseRisk(d);
+      return d.risk_score == b || (b >= 50 && d.risk_score == b + 10);
+    }
+    function validRole(r) {
+      return r in ['student', 'professor', 'lab_assistant', 'doctor', 'roommate', 'warden', 'parent', 'counselor'];
+    }
+
+    // ---------- users ----------
+    match /users/{userId} {
+      allow get: if signedIn() && (userId == uid() || linked(userId) || exists(path('careLinks/' + uid() + '_' + userId)));
+      allow list: if false;
+      allow create: if signedIn() && userId == uid() && validRole(request.resource.data.role)
+        && request.resource.data.email == request.auth.token.email.lower();
+      allow update: if signedIn() && userId == uid() && unchanged(['role', 'email', 'created_at']);
+      allow delete: if false;
+    }
+
+    // Look up a person by exact email to add them to a care circle (no browsing).
+    match /emailIndex/{email} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if signedIn() && email == request.auth.token.email.lower()
+        && request.resource.data.uid == uid()
+        && request.resource.data.role == getAfter(path('users/' + uid())).data.role;
+      allow delete: if false;
+    }
+
+    // ---------- consent-based care circle ----------
+    match /careLinks/{linkId} {
+      allow read: if signedIn() && (resource.data.student_id == uid() || resource.data.member_id == uid());
+      allow create: if isStudent()
+        && request.resource.data.student_id == uid()
+        && linkId == uid() + '_' + request.resource.data.member_id
+        && get(path('emailIndex/' + request.resource.data.member_email)).data.uid == request.resource.data.member_id
+        && get(path('emailIndex/' + request.resource.data.member_email)).data.role == request.resource.data.member_role;
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.student_id == uid() || resource.data.member_id == uid());
+    }
+
+    // ---------- daily habit logs ----------
+    match /habitLogs/{logId} {
+      allow get: if ownsId(logId) || (resource != null && canSee(resource.data.student_id, 'habit_logs'));
+      allow list: if canSee(resource.data.student_id, 'habit_logs');
+      allow create, update: if isStudent()
+        && logId == uid() + '_' + request.resource.data.log_date
+        && request.resource.data.student_id == uid()
+        && request.resource.data.logged_at == request.time
+        && validRisk(request.resource.data);
+      allow delete: if ownsId(logId);
+    }
+
+    match /diary/{entryId} {
+      allow get: if ownsId(entryId) || (resource != null && canSee(resource.data.student_id, 'diary'));
+      allow list: if canSee(resource.data.student_id, 'diary');
+      allow create, update: if isStudent() && entryId == uid() + '_' + request.resource.data.log_date
+        && request.resource.data.student_id == uid();
+      allow delete: if ownsId(entryId);
+    }
+
+    match /attacks/{attackId} {
+      allow read: if canSee(resource.data.student_id, 'habit_logs');
+      allow create: if isStudent() && request.resource.data.student_id == uid();
+      allow update: if signedIn() && resource.data.student_id == uid() && unchanged(['student_id']);
+      allow delete: if signedIn() && resource.data.student_id == uid();
+    }
+
+    // ---------- verifiable health passes ----------
+    match /passes/{passId} {
+      allow read: if signedIn() && (resource.data.student_id == uid() || uid() in resource.data.visible_to);
+      // Verified against the student's own recent log: risk >= 75 and pain >= 6.
+      allow create: if isStudent()
+        && request.resource.data.student_id == uid()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.approved_by == null
+        && get(path('habitLogs/' + request.resource.data.log_id)).data.student_id == uid()
+        && get(path('habitLogs/' + request.resource.data.log_id)).data.risk_score >= 75
+        && get(path('habitLogs/' + request.resource.data.log_id)).data.pain_level >= 6
+        && request.resource.data.risk_score == get(path('habitLogs/' + request.resource.data.log_id)).data.risk_score
+        && request.resource.data.pain_level == get(path('habitLogs/' + request.resource.data.log_id)).data.pain_level
+        && request.time < get(path('habitLogs/' + request.resource.data.log_id)).data.logged_at + duration.value(36, 'h');
+      // Only the targeted role, in the student's circle, may approve or decline.
+      allow update: if signedIn() && (
+        (uid() in resource.data.visible_to && myRole() == resource.data.target_role
+          && onlyChanges(['status', 'review_note', 'approved_by', 'approver_name', 'approved_at', 'expires_at'])
+          && request.resource.data.status in ['approved', 'declined']
+          && request.resource.data.approved_by == uid()
+          && request.resource.data.approved_at == request.time)
+        || (resource.data.student_id == uid() && resource.data.status == 'pending' && onlyChanges(['visible_to']))
+      );
+      allow delete: if signedIn() && resource.data.student_id == uid();
+    }
+
+    // Short public summary for checking a pass code (exact code only; no browsing).
+    match /passCodes/{code} {
+      allow get: if signedIn() && (resource.data.student_id == uid()
+        || myRole() in ['professor', 'lab_assistant', 'doctor', 'counselor']);
+      allow list: if false;
+      allow create: if isStudent() && request.resource.data.student_id == uid()
+        && getAfter(path('passes/' + request.resource.data.pass_id)).data.verification_code == code;
+      allow update: if signedIn() && onlyChanges(['status', 'expires_at'])
+        && uid() in get(path('passes/' + resource.data.pass_id)).data.visible_to
+        && myRole() == get(path('passes/' + resource.data.pass_id)).data.target_role;
+      allow delete: if signedIn() && resource.data.student_id == uid();
+    }
+
+    // ---------- live status broadcasts ----------
+    match /liveAlerts/{studentId} {
+      allow get: if signedIn() && (studentId == uid() || (resource != null && uid() in resource.data.visible_to));
+      allow list: if signedIn() && (resource.data.student_id == uid() || uid() in resource.data.visible_to);
+      allow create, update: if signedIn() && studentId == uid() && request.resource.data.student_id == uid();
+      // "I'm on it" acknowledgement from a care-circle member
+      allow update: if signedIn() && uid() in resource.data.visible_to
+        && onlyChanges(['ack_by', 'ack_name', 'ack_at']) && request.resource.data.ack_by == uid();
+      allow delete: if signedIn() && studentId == uid();
+    }
+
+    // ---------- minimal derived views for other roles ----------
+    match /flags/{studentId} {      // warden: meal & severe-pain flags only
+      allow get: if signedIn() && (studentId == uid() || (resource != null && uid() in resource.data.visible_to));
+      allow list: if signedIn() && (resource.data.student_id == uid() || uid() in resource.data.visible_to);
+      allow write: if isStudent() && studentId == uid();
+    }
+    match /digests/{studentId} {    // parent: weekly averages only
+      allow get: if signedIn() && (studentId == uid() || (resource != null && uid() in resource.data.visible_to));
+      allow list: if signedIn() && (resource.data.student_id == uid() || uid() in resource.data.visible_to);
+      allow write: if isStudent() && studentId == uid();
+    }
+    match /campusEntries/{entryId} { // counselor: anonymous, no name or uid
+      allow read: if signedIn() && myRole() == 'counselor';
+      allow create, update: if isStudent()
+        && request.resource.data.keys().hasOnly(['date', 'cohort', 'sleep', 'pain', 'screen']);
+      allow delete: if false;
+    }
+
+    // ---------- private WhatsApp help contacts ----------
+    match /contacts/{userId} {
+      allow read, write: if signedIn() && userId == uid();
+    }
+  }
+}

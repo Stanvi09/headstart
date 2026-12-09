@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Settings2, Save } from 'lucide-react'
 import { Card, Button, Field, Input, Slider, Toggle } from '../ui'
 import { useScreenTime } from '../../context/ScreenTimeContext'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 
 export default function SettingsCard({ profile, onSaved, part = 'all' }) {
@@ -13,10 +13,10 @@ export default function SettingsCard({ profile, onSaved, part = 'all' }) {
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    const { data, error } = await supabase.from('profiles').update({ department_or_hostel: dept.trim() || null, full_name: name.trim() }).eq('id', profile.id).select().single()
-    setBusy(false)
-    if (error) return toast.error(error.message)
-    toast.success('Profile updated'); onSaved(data)
+    try {
+      const data = await api.updateProfile(profile.id, { department_or_hostel: dept.trim() || null, full_name: name.trim() })
+      toast.success('Profile updated'); onSaved(data)
+    } catch (e) { toast.error(api.friendly(e)) } finally { setBusy(false) }
   }
   return (
     <Card title={part === 'screen' ? 'Screen-time settings' : part === 'profile' ? 'Your profile' : 'Profile & screen-time settings'} icon={Settings2}>

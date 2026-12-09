@@ -4,7 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
 import { ScreenTimeProvider } from './context/ScreenTimeContext'
-import { isConfigured } from './lib/supabaseClient'
+import { isConfigured } from './lib/firebase'
 import { roleHome } from './lib/roles'
 import AppShell from './components/AppShell'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -14,6 +14,7 @@ import CampusHelp from './pages/CampusHelp'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import ResetPassword from './pages/ResetPassword'
+import SetupDemo from './pages/SetupDemo'
 
 const DASHBOARDS = {
   student: lazy(() => import('./pages/dashboards/StudentDashboard')),
@@ -59,6 +60,7 @@ export default function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/setup-demo" element={<SetupDemo />} />
               <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
                 <Route path="/dashboard/:role" element={<RoleDashboard />} />
                 <Route path="/dashboard/:role/:section" element={<RoleDashboard />} />

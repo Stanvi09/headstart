@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Loader2, X, Minus, Plus, Eye, EyeOff, Lock } from 'lucide-react'
 
 export const cx = (...c) => c.filter(Boolean).join(' ')
@@ -279,19 +280,21 @@ export function Modal({ open, onClose, title, children, dismissable = true, widt
     return () => window.removeEventListener('keydown', k)
   }, [open, dismissable, onClose])
   if (!open) return null
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => dismissable && onClose?.()}>
+  // Rendered at <body> level so cards with animations can never trap or clip it.
+  return createPortal(
+    <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => dismissable && onClose?.()}>
       <div role="dialog" aria-modal="true" aria-label={title}
-        className={cx('max-h-[92vh] w-full overflow-y-auto rounded-3xl border border-line bg-surface shadow-2xl fade-up', width)} onClick={(e) => e.stopPropagation()}>
+        className={cx('max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl fade-up sm:rounded-3xl', width)} onClick={(e) => e.stopPropagation()}>
         {title && (
           <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
             <h2 className="font-display text-xl font-semibold">{title}</h2>
             {dismissable && <button onClick={onClose} aria-label="Close" className="text-muted hover:text-ink cursor-pointer"><X size={20} /></button>}
           </div>
         )}
-        <div className="p-6">{children}</div>
+        <div className="p-5 sm:p-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

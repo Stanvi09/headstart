@@ -95,7 +95,9 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
-@layer base { * { min-width: 0; } }
+/* Grid cells may shrink to fit the screen; flex items keep their natural width so words never overlap. */
+@layer base { .grid > * { min-width: 0; } }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .tabular { font-variant-numeric: tabular-nums; }
 .shadow-card { box-shadow: var(--shadow); }
 .hero-grad { background: linear-gradient(135deg, var(--hero-a), var(--hero-b)); }

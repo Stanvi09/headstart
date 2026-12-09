@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
 import { HeartHandshake, Moon, Activity, Droplets, UtensilsCrossed, TrendingDown, TrendingUp, Minus, AlertTriangle, BadgeCheck, MessageCircleHeart, CalendarCheck } from 'lucide-react'
 import { PageHeader, Card, Avatar, EmptyState, Spinner, PrivacyNote, Badge, cx, toneClass } from '../../components/ui'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
 import { useLiveAlerts } from '../../lib/useLiveAlerts'
 import { timeAgo } from '../../lib/date'
 import { useToast } from '../../context/ToastContext'
@@ -35,20 +36,13 @@ function summaryText(name, w, l) {
 
 export default function ParentDashboard() {
   const toast = useToast()
+  const { profile } = useAuth()
   const [rows, setRows] = useState(null)
   const { alerts } = useLiveAlerts((a) => a.status_type === 'Severe Pain' && toast.error('Severe-episode alert from your child'))
-  const load = useCallback(async () => {
-    const { data } = await supabase.rpc('parent_weekly_digest')
-    setRows(data || [])
-  }, [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => api.watchDigestsForMe(profile.id, setRows), [profile.id])
   if (!rows) return <Spinner />
 
-  const kids = Object.values(rows.reduce((m, r) => {
-    m[r.student_id] ||= { id: r.student_id, name: r.full_name }
-    m[r.student_id][r.week] = r
-    return m
-  }, {}))
+  const kids = rows.map((d) => ({ id: d.student_id, name: d.full_name, this_week: d.this_week, last_week: d.last_week }))
 
   return (
     <div>

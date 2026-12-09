@@ -3,7 +3,8 @@ import { BadgeCheck, Lock, Copy, Clock, Send, Trash2, ShieldCheck } from 'lucide
 import { Card, Button, Badge, cx } from '../ui'
 import { PASS_PAIN, PASS_RISK } from '../../lib/risk'
 import { timeAgo, timeLeft, fmtMins } from '../../lib/date'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
+import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 
 const STATUS = { pending: ['warn', 'Awaiting review'], approved: ['ok', 'Approved'], declined: ['danger', 'Declined'] }
@@ -42,8 +43,9 @@ export function PassTicket({ pass, footer }) {
   )
 }
 
-export default function HealthPassPanel({ latest, passes, onChanged }) {
+export default function HealthPassPanel({ latest, passes, logs = [], onChanged }) {
   const toast = useToast()
+  const { profile } = useAuth()
   const [target, setTarget] = useState('professor')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,17 +58,15 @@ export default function HealthPassPanel({ latest, passes, onChanged }) {
 
   const request = async () => {
     setBusy(true)
-    const { data: u } = await supabase.auth.getUser()
-    const { error } = await supabase.from('health_passes').insert({ student_id: u.user.id, target_role: chosen, request_note: note.trim() || null })
+    try { await api.requestPass(profile, { latest, logs, target: chosen, note: note.trim() }) }
+    catch (e) { setBusy(false); return toast.error(e.code === 'permission-denied' ? 'Health Pass is locked: your latest log needs risk ≥ 75% and pain ≥ 6.' : api.friendly(e)) }
     setBusy(false)
-    if (error) return toast.error(error.message)
     setNote('')
     toast.success('Health Pass sent. You’ll see the decision here instantly.')
     onChanged()
   }
-  const withdraw = async (id) => {
-    const { error } = await supabase.from('health_passes').delete().eq('id', id)
-    if (error) toast.error(error.message); else onChanged()
+  const withdraw = async (p) => {
+    try { await api.withdrawPass(p); onChanged() } catch (e) { toast.error(api.friendly(e)) }
   }
 
   return (
@@ -114,7 +114,7 @@ export default function HealthPassPanel({ latest, passes, onChanged }) {
                 <button onClick={() => { navigator.clipboard?.writeText(p.verification_code); toast.info('Code copied') }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline cursor-pointer"><Copy size={12} /> Copy code</button>
                 {p.status === 'pending' && (
-                  <button onClick={() => withdraw(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger cursor-pointer"><Trash2 size={12} /> Withdraw</button>
+                  <button onClick={() => withdraw(p)} className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger cursor-pointer"><Trash2 size={12} /> Withdraw</button>
                 )}
               </div>
             } />

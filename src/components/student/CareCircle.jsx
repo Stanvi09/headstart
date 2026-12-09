@@ -3,26 +3,28 @@ import { UserPlus, Users, X, Mail } from 'lucide-react'
 import { Card, Button, Input, Avatar, EmptyState } from '../ui'
 import { ROLES, roleInfo } from '../../lib/roles'
 import { isValidEmail, normalizeEmail } from '../../lib/validation'
-import { supabase } from '../../lib/supabaseClient'
+import * as api from '../../lib/api'
+import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 
 export default function CareCircle({ circle, onChanged }) {
   const toast = useToast()
+  const { profile } = useAuth()
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const add = async (e) => {
     e.preventDefault()
     if (!isValidEmail(email)) return toast.error('Please enter a valid email address.')
     setBusy(true)
-    const { data, error } = await supabase.rpc('add_care_member', { p_email: normalizeEmail(email) })
+    let data
+    try { data = await api.addCareMember(profile, normalizeEmail(email)) } catch (e) { setBusy(false); return toast.error(api.friendly(e)) }
     setBusy(false)
-    if (error) return toast.error(error.message)
     toast.success(`${data.full_name} (${roleInfo(data.role).label}) added to your circle`)
     setEmail(''); onChanged()
   }
   const remove = async (m) => {
-    const { error } = await supabase.from('care_links').delete().eq('id', m.link_id)
-    if (error) toast.error(error.message); else { toast.info(`${m.full_name} removed. They no longer see anything.`); onChanged() }
+    try { await api.removeCareLink(m.link_id, profile); toast.info(`${m.full_name} removed. They no longer see anything.`); onChanged() }
+    catch (e) { toast.error(api.friendly(e)) }
   }
   const missing = ROLES.filter((r) => r.value !== 'student' && r.value !== 'counselor' && !circle.some((m) => m.role === r.value))
 

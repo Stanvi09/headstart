@@ -25,9 +25,9 @@ export default function PatternInsight({ logs }) {
       <ul className="mt-4 space-y-3">
         {res.weights.map((w) => (
           <li key={w.key}>
-            <div className="flex justify-between text-[13px]">
+            <div className="flex flex-wrap justify-between gap-x-3 text-[13px]">
               <span className="font-semibold">{w.label}</span>
-              <span className="tabular-nums text-muted">{w.daysWith}d · {w.lift > 0 ? '+' : ''}{w.lift.toFixed(1)} pain</span>
+              <span className="whitespace-nowrap tabular-nums text-muted">{w.daysWith}d · {w.lift > 0 ? '+' : ''}{w.lift.toFixed(1)} pain</span>
             </div>
             <div className="mt-1 h-2 rounded-full bg-surface-2">
               <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.max(2, w.weight * 100)}%`, opacity: 0.35 + w.weight * 0.65 }} />

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Building2, UtensilsCrossed, Flame, Radio, HandHeart, BedDouble, Soup, Users } from 'lucide-react'
 import { PageHeader, Card, Stat, Badge, Avatar, Button, EmptyState, Spinner, PrivacyNote, cx, toneClass } from '../../components/ui'
-import { supabase } from '../../lib/supabaseClient'
-import { useRealtime } from '../../lib/useRealtime'
+import * as api from '../../lib/api'
+import { useLiveAlerts } from '../../lib/useLiveAlerts'
 import { statusInfo } from '../../lib/alerts'
 import { timeAgo } from '../../lib/date'
 import { useToast } from '../../context/ToastContext'
@@ -13,16 +13,17 @@ const hostelOf = (d) => (d?.split(' · ')[1] || d || 'Unassigned').split(',')[0]
 export default function WardenDashboard() {
   const { profile } = useAuth()
   const toast = useToast()
-  const [rows, setRows] = useState(null)
+  const [flags, setFlags] = useState(null)
   const [hostel, setHostel] = useState('all')
   const [actions, setActions] = useState({})
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('warden_care_alerts')
-    if (error) toast.error(error.message)
-    setRows(data || [])
-  }, [toast])
-  useEffect(() => { load() }, [load])
-  useRealtime('live_alerts', load)
+  const { alerts, acknowledge } = useLiveAlerts((a) => toast.info(`${a.student_name}: ${a.status_type}`))
+  useEffect(() => api.watchFlagsForMe(profile.id, setFlags), [profile.id])
+  const rows = useMemo(() => flags && flags.map((f) => {
+    const a = alerts[f.student_id]?.is_active ? alerts[f.student_id] : null
+    const fresh = f.latest_date && f.latest_date >= new Date(Date.now() - 2 * 864e5).toLocaleDateString('en-CA')
+    return { ...f, latest_pain: fresh ? f.latest_pain : null, severe: fresh && f.severe,
+      active_status: a?.status_type || null, status_message: a?.message || null, alert_id: a ? f.student_id : null, ack_name: a?.ack_name || null, status_updated: a?.updated_at }
+  }), [flags, alerts])
 
   if (!rows) return <Spinner />
   const hostels = [...new Set(rows.map((r) => hostelOf(r.hostel)))]
@@ -31,8 +32,8 @@ export default function WardenDashboard() {
     .sort((a, b) => Number(!!flagOf(b)) - Number(!!flagOf(a)) || (b.latest_pain || 0) - (a.latest_pain || 0))
 
   const ack = async (r) => {
-    const { error } = await supabase.rpc('acknowledge_alert', { p_alert: r.alert_id })
-    if (error) toast.error(error.message); else { toast.success(`${r.full_name.split(' ')[0]} will see that you're on it`); load() }
+    const e = await acknowledge(r.student_id)
+    if (e) toast.error(api.friendly(e)); else toast.success(`${r.full_name.split(' ')[0]} will see that you're on it`)
   }
   const mark = (id, k) => setActions((a) => ({ ...a, [id]: { ...a[id], [k]: !a[id]?.[k] } }))
 

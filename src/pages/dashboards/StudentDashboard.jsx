@@ -4,8 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useScreenTime } from '../../context/ScreenTimeContext'
 import { useToast } from '../../context/ToastContext'
-import { supabase } from '../../lib/supabaseClient'
-import { useRealtime } from '../../lib/useRealtime'
+import * as api from '../../lib/api'
 import { localDate, shiftDate, shortDay, weekday, timeAgo } from '../../lib/date'
 import { computeRisk, topTip, riskLevel, effectiveScreenHours, PASS_PAIN, PASS_RISK } from '../../lib/risk'
 import { Card, PageHeader, Badge, Stat, DashboardSkeleton, Button, cx } from '../../components/ui'
@@ -18,6 +17,7 @@ import CareCircle from '../../components/student/CareCircle'
 import PrivacyControls from '../../components/student/PrivacyControls'
 import PatternInsight from '../../components/student/PatternInsight'
 import SettingsCard from '../../components/student/SettingsCard'
+import HelpContacts from '../../components/student/HelpContacts'
 import CampusHelp from '../CampusHelp'
 import { RiskHero, RingsCard } from '../../components/student/TodayHero'
 import AttackMode, { reliefLabel } from '../../components/student/AttackMode'
@@ -55,39 +55,31 @@ export default function StudentDashboard({ section = '' }) {
   const [saving, setSaving] = useState(false)
 
   const loadLogs = useCallback(async () => {
-    const [{ data: l }, { data: d }] = await Promise.all([
-      supabase.from('habit_logs').select('*').eq('student_id', uid).gte('log_date', since).order('log_date'),
-      supabase.from('diary_entries').select('log_date, note').eq('student_id', uid).gte('log_date', shiftDate(today, -1)),
-    ])
-    setLogs(l || [])
-    setDiary(Object.fromEntries((d || []).map((x) => [x.log_date, x.note])))
+    const [l, d] = await Promise.all([api.getLogs(uid), api.getDiary(uid)])
+    setLogs(l.filter((x) => x.log_date >= since))
+    setDiary(Object.fromEntries(d.filter((x) => x.log_date >= shiftDate(today, -1)).map((x) => [x.log_date, x.note])))
+    return l
   }, [uid, today, since])
   const loadAttacks = useCallback(async () => {
-    const { data } = await supabase.from('migraine_attacks').select('*').eq('student_id', uid).gte('started_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('started_at', { ascending: false })
-    setAttacks(data || [])
+    const since60 = new Date(Date.now() - 60 * 864e5).toISOString()
+    setAttacks((await api.listAttacks(uid)).filter((a) => a.started_at >= since60))
   }, [uid])
-  const loadPasses = useCallback(async () => {
-    const { data } = await supabase.from('health_passes').select('*').eq('student_id', uid).order('created_at', { ascending: false }).limit(10)
-    setPasses(data || [])
-  }, [uid])
-  const loadAlert = useCallback(async () => {
-    const { data } = await supabase.from('live_alerts').select('*').eq('student_id', uid).maybeSingle()
-    setAlert(data)
-  }, [uid])
-  const loadCircle = useCallback(async () => {
-    const { data } = await supabase.rpc('my_care_circle')
-    setCircle(data || [])
-  }, [])
+  const loadPasses = useCallback(async () => setPasses(await api.listMyPasses(uid)), [uid])
+  const loadAlert = useCallback(() => {}, [])
+  const loadCircle = useCallback(async () => setCircle(await api.myCareCircle(uid)), [uid])
 
   useEffect(() => {
-    Promise.all([loadLogs(), loadPasses(), loadAlert(), loadCircle(), loadAttacks()]).then(() => setLoading(false))
-  }, [loadLogs, loadPasses, loadAlert, loadCircle, loadAttacks])
+    Promise.all([loadLogs(), loadCircle(), loadAttacks()].map((p) => p.catch(() => null))).then(() => setLoading(false))
+  }, [loadLogs, loadCircle, loadAttacks])
 
-  useRealtime('health_passes', (p) => {
-    loadPasses()
-    if (p.eventType === 'UPDATE' && p.new?.status === 'approved') toast.success(`Your Health Pass was approved by ${p.new.approver_name}`)
-  }, { filter: `student_id=eq.${uid}` })
-  useRealtime('live_alerts', (p) => { if (p.new) setAlert(p.new); else loadAlert() }, { filter: `student_id=eq.${uid}` })
+  // real-time: pass decisions and my live status
+  const passSeen = useRef(null)
+  useEffect(() => api.watchMyPasses(uid, (list) => {
+    if (passSeen.current) for (const p of list) if (p.status === 'approved' && passSeen.current[p.id] === 'pending') toast.success(`Your Health Pass was approved by ${p.approver_name}`)
+    passSeen.current = Object.fromEntries(list.map((p) => [p.id, p.status]))
+    setPasses(list)
+  }), [uid, toast])
+  useEffect(() => api.watchMyAlert(uid, setAlert), [uid])
 
   const byDate = useMemo(() => Object.fromEntries(logs.map((l) => [l.log_date, l])), [logs])
   const real = useMemo(() => logs.filter((l) => l.sleep_hours != null && l.log_date >= shiftDate(today, -13)), [logs, today])
@@ -126,17 +118,17 @@ export default function StudentDashboard({ section = '' }) {
 
   const save = async (note, secs) => {
     setSaving(true)
-    const { data, error } = await supabase.from('habit_logs')
-      .upsert({ student_id: uid, log_date: date, ...draft }, { onConflict: 'student_id,log_date' })
-      .select().single()
-    if (!error) {
-      setLogs((ls) => (ls.some((l) => l.log_date === date) ? ls.map((l) => (l.log_date === date ? data : l)) : [...ls, data].sort((a, b) => a.log_date.localeCompare(b.log_date))))
-      if (note.trim()) await supabase.from('diary_entries').upsert({ student_id: uid, log_date: date, note: note.trim() }, { onConflict: 'student_id,log_date' })
-      else if (diary[date]) await supabase.from('diary_entries').delete().eq('student_id', uid).eq('log_date', date)
+    let data, error
+    try {
+      data = await api.upsertLog(uid, date, draft)
+      const nextLogs = logs.some((l) => l.log_date === date) ? logs.map((l) => (l.log_date === date ? data : l)) : [...logs, data].sort((x, y) => x.log_date.localeCompare(y.log_date))
+      setLogs(nextLogs)
+      await api.setDiary(uid, date, note.trim())
       setDiary((d) => ({ ...d, [date]: note.trim() || undefined }))
-    }
+      api.publishDerived(profile, nextLogs).catch(() => {})
+    } catch (e) { error = e }
     setSaving(false)
-    if (error) return toast.error(error.message)
+    if (error) return toast.error(api.friendly(error))
     st?.markLogged(date)
     toast.success(`Checked in${secs && secs < 120 ? ` in ${secs}s` : ''}. Risk is ${data.risk_score}% (${riskLevel(data.risk_score).label.toLowerCase()}).`)
     if (data.risk_score >= PASS_RISK && data.pain_level >= PASS_PAIN) toast.info('Your Verifiable Health Pass is unlocked.')
@@ -146,9 +138,9 @@ export default function StudentDashboard({ section = '' }) {
     setAdding(true)
     const cur = Number(byDate[today]?.[field]) || 0
     const value = Math.round((cur + delta) * 100) / 100
-    const { data, error } = await supabase.from('habit_logs').upsert({ student_id: uid, log_date: today, [field]: value }, { onConflict: 'student_id,log_date' }).select().single()
+    let data
+    try { data = await api.upsertLog(uid, today, { [field]: value }) } catch (e) { setAdding(false); return toast.error(api.friendly(e)) }
     setAdding(false)
-    if (error) return toast.error(error.message)
     setLogs((ls) => (ls.some((l) => l.log_date === today) ? ls.map((l) => (l.log_date === today ? data : l)) : [...ls, data]))
     toast.success(field === 'hydration_liters' ? `Water today: ${value} L` : `Tea/coffee today: ${value}`)
   }
@@ -216,6 +208,7 @@ export default function StudentDashboard({ section = '' }) {
       <PageHeader eyebrow="Care circle & privacy" title="Who sees what">You decide exactly who is in your circle and what each role can see. Changes apply instantly.</PageHeader>
       <div className="grid gap-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-5">
+          <HelpContacts uid={uid} />
           <CareCircle circle={circle} onChanged={loadCircle} />
           <SettingsCard profile={profile} onSaved={setProfile} part="profile" />
         </div>
@@ -316,7 +309,7 @@ export default function StudentDashboard({ section = '' }) {
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         <TonightPlan uid={uid} date={today} log={t} />
         <MedSafety monthLogs={monthLogs} lastMedAt={lastMedAt} />
-        <div className="lg:col-span-2 xl:col-span-1"><HealthPassPanel latest={lastReal} passes={passes} onChanged={loadPasses} /></div>
+        <div className="lg:col-span-2 xl:col-span-1"><HealthPassPanel latest={lastReal} passes={passes} logs={logs} onChanged={loadPasses} /></div>
       </div>
       <StatusBroadcast uid={uid} alert={alert} circle={circle} privacy={profile.privacy_settings} onChanged={loadAlert} />
     </div>
