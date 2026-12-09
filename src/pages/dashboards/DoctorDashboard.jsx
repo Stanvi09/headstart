@@ -1,0 +1,140 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Stethoscope, FileDown, Pill, AlertTriangle, Activity, Moon, LineChart, Users, NotebookPen, Sparkles } from 'lucide-react'
+import { PageHeader, Card, Stat, Badge, Avatar, Button, EmptyState, Spinner, cx, toneClass } from '../../components/ui'
+import TriggerCharts from '../../components/TriggerCharts'
+import { useMyStudents } from '../../lib/useMyStudents'
+import { useLiveAlerts } from '../../lib/useLiveAlerts'
+import { supabase } from '../../lib/supabaseClient'
+import { localDate, shiftDate, shortDay, timeAgo } from '../../lib/date'
+import { summarize, overuseLevel } from '../../lib/clinical'
+import { heuristicTriggerWeights } from '../../lib/insights'
+import { exportClinicalPdf } from '../../lib/pdf'
+import { SYMPTOMS, statusInfo } from '../../lib/alerts'
+import { riskLevel } from '../../lib/risk'
+import { useAuth } from '../../context/AuthContext'
+
+export default function DoctorDashboard() {
+  const { profile } = useAuth()
+  const { students, loading } = useMyStudents()
+  const { alerts } = useLiveAlerts()
+  const patients = students.filter((s) => s.permissions?.habit_logs)
+  const [allLogs, setAllLogs] = useState([])
+  const [selected, setSelected] = useState(null)
+  const [diary, setDiary] = useState([])
+
+  useEffect(() => {
+    supabase.from('habit_logs').select('*').gte('log_date', shiftDate(localDate(), -13)).order('log_date')
+      .then(({ data }) => setAllLogs(data || []))
+  }, [])
+  useEffect(() => { if (!selected && patients.length) setSelected(patients[0].student_id) }, [patients, selected])
+  useEffect(() => {
+    if (!selected) return
+    supabase.from('diary_entries').select('*').eq('student_id', selected).order('log_date', { ascending: false }).limit(10)
+      .then(({ data }) => setDiary(data || []))
+  }, [selected])
+
+  const byPatient = useMemo(() => allLogs.reduce((m, l) => ((m[l.student_id] ||= []).push(l), m), {}), [allLogs])
+  const patient = patients.find((p) => p.student_id === selected)
+  const logs = (byPatient[selected] || []).filter((l) => l.sleep_hours != null)
+  const s = summarize(logs)
+  const mo = overuseLevel(s)
+  const weights = heuristicTriggerWeights(logs)
+  const alert = alerts[selected]?.is_active ? alerts[selected] : null
+
+  if (loading) return <Spinner />
+  return (
+    <div>
+      <PageHeader eyebrow="Doctor / Campus Nurse" title={`${profile.full_name}`}
+        actions={patient && <Button icon={FileDown} size="lg" onClick={() => exportClinicalPdf({ patient, logs, doctorName: profile.full_name })}>Export 14-day PDF</Button>}>
+        “No-aura” trigger correlation, medication-overuse screening and 1-click clinical reports for students who share their logs with you.
+      </PageHeader>
+
+      {!patients.length ? (
+        <Card><EmptyState icon={Users} title="No patients sharing logs yet">Students appear here once they add you to their care circle and allow “14-day habit logs”.</EmptyState></Card>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <Card className="lg:col-span-3" title="Patients" icon={Users} bodyClass="px-2 pb-2">
+            <div className="space-y-1">
+              {patients.map((p) => {
+                const pl = (byPatient[p.student_id] || []).filter((l) => l.sleep_hours != null)
+                const ps = summarize(pl)
+                const latest = pl[pl.length - 1]
+                const o = overuseLevel(ps)
+                return (
+                  <button key={p.student_id} onClick={() => setSelected(p.student_id)}
+                    className={cx('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer', selected === p.student_id ? 'bg-brand-soft' : 'hover:bg-surface-2')}>
+                    <Avatar name={p.full_name} size={34} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{p.full_name}</span>
+                      <span className="flex flex-wrap gap-1 pt-0.5">
+                        {latest && <Badge tone={riskLevel(latest.risk_score).tone}>{latest.risk_score}%</Badge>}
+                        {o.tone !== 'ok' && <Badge tone={o.tone} icon={Pill}>meds</Badge>}
+                        {alerts[p.student_id]?.is_active && <Badge tone="danger">live</Badge>}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </Card>
+
+          <div className="space-y-5 lg:col-span-9">
+            {alert && (
+              <div className={cx('flex items-center gap-3 rounded-2xl px-4 py-3 fade-up', toneClass(statusInfo(alert.status_type).tone))}>
+                <AlertTriangle size={18} /><b>Live now:</b> {alert.status_type}{alert.message ? ` · “${alert.message}”` : ''} <span className="ml-auto text-xs">{timeAgo(alert.updated_at)}</span>
+              </div>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Stat label="Headache days" value={`${s.headacheDays}/${s.days}`} icon={Activity} tone="danger" sub={`${s.severeDays} severe (pain ≥ 7)`} />
+              <Stat label="Average sleep" value={`${s.avgSleep.toFixed(1)}h`} icon={Moon} tone="info" sub={`${s.shortSleepDays} nights under 5h`} />
+              <Stat label="Painkiller days" value={s.medDays} icon={Pill} tone={mo.tone} sub={`≈${s.projectedMedDaysMonth} days/month · ${s.totalDoses} doses`} />
+              <Stat label="Aura reported" value={`${s.auraDays}/${s.headacheDays}`} icon={Sparkles} sub="headache days with aura" />
+            </div>
+
+            <div className={cx('flex items-start gap-3 rounded-2xl border p-4', mo.tone === 'ok' ? 'border-line' : mo.tone === 'danger' ? 'border-danger/50 bg-danger-soft/40' : 'border-warn/50 bg-warn-soft/40')}>
+              <span className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-xl', toneClass(mo.tone))}><Pill size={20} /></span>
+              <div>
+                <p className="font-semibold">Painkiller overuse check: {mo.label}</p>
+                <p className="text-sm text-muted">{mo.text} Frequent use can cause medication-overuse (rebound) headache.</p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 xl:grid-cols-5">
+              <Card className="xl:col-span-3" title="“No-aura” trigger correlation" icon={LineChart} subtitle={`${patient?.full_name}: 14 days, shared time axis`}>
+                <TriggerCharts logs={logs} height={110} />
+              </Card>
+              <div className="space-y-5 xl:col-span-2">
+                <Card title="Trigger strength" icon={Stethoscope} subtitle="Average pain with vs without each trigger">
+                  <table className="w-full text-sm">
+                    <thead><tr className="text-left text-xs text-muted"><th className="pb-2">Trigger</th><th className="pb-2 text-right">Days</th><th className="pb-2 text-right">With</th><th className="pb-2 text-right">Without</th></tr></thead>
+                    <tbody>
+                      {weights.map((w) => (
+                        <tr key={w.key} className="border-t border-line">
+                          <td className="py-2 font-semibold">{w.label}</td>
+                          <td className="py-2 text-right tabular-nums">{w.daysWith}</td>
+                          <td className={cx('py-2 text-right tabular-nums', w.lift > 1 && 'font-bold text-danger')}>{w.avgPainWith?.toFixed(1) ?? '—'}</td>
+                          <td className="py-2 text-right tabular-nums text-muted">{w.avgPainWithout?.toFixed(1) ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Card>
+                <Card title="Symptoms reported">
+                  <div className="flex flex-wrap gap-1.5">
+                    {SYMPTOMS.map((x) => <Badge key={x.key} tone={s.symptomCounts[x.key] ? 'brand' : 'neutral'}>{x.label}: {s.symptomCounts[x.key] || 0}d</Badge>)}
+                  </div>
+                </Card>
+              </div>
+            </div>
+
+            <Card title="Private diary notes" icon={NotebookPen} subtitle={patient?.permissions?.diary ? 'Shared with you by the student' : 'Not shared'}>
+              {patient?.permissions?.diary && diary.length
+                ? <ul className="space-y-2">{diary.map((d) => <li key={d.id} className="rounded-xl bg-surface-2 px-3 py-2 text-sm"><b>{shortDay(d.log_date)}:</b> {d.note}</li>)}</ul>
+                : <p className="text-sm text-muted">The student keeps their diary private. They can choose to share it in their Privacy Controls.</p>}
+            </Card>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
