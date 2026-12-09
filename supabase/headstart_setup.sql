@@ -11,6 +11,7 @@ create extension if not exists pgcrypto with schema extensions;
 -- ---------------------------------------------------------------------
 delete from auth.users where email like '%@headstart.demo';
 
+drop table if exists public.migraine_attacks cascade;
 drop table if exists public.diary_entries  cascade;
 drop table if exists public.live_alerts    cascade;
 drop table if exists public.health_passes  cascade;
@@ -562,6 +563,30 @@ language sql stable security definer set search_path = public as $$
   order by log_date, c
 $$;
 
+-- Migraine attack log (Attack Mode)
+create table if not exists public.migraine_attacks (
+  id          uuid primary key default gen_random_uuid(),
+  student_id  uuid not null references public.profiles(id) on delete cascade,
+  started_at  timestamptz not null default now(),
+  ended_at    timestamptz,
+  peak_pain   int not null default 5 check (peak_pain between 0 and 10),
+  med_taken_at timestamptz,
+  relief      text[] not null default '{}',
+  helped      text,
+  notes       text,
+  check (ended_at is null or ended_at >= started_at)
+);
+create index if not exists migraine_attacks_student_idx on public.migraine_attacks (student_id, started_at desc);
+alter table public.migraine_attacks enable row level security;
+drop policy if exists "attacks: read permitted" on public.migraine_attacks;
+drop policy if exists "attacks: student write" on public.migraine_attacks;
+create policy "attacks: read permitted" on public.migraine_attacks for select to authenticated
+  using (public.can_view(student_id, 'habit_logs'));
+create policy "attacks: student write" on public.migraine_attacks for all to authenticated
+  using (student_id = auth.uid()) with check (student_id = auth.uid() and public.my_role() = 'student');
+grant select, insert, update, delete on public.migraine_attacks to authenticated;
+revoke all on public.migraine_attacks from anon;
+
 -- ---------------------------------------------------------------------
 -- 7. Grants + Realtime
 -- ---------------------------------------------------------------------
@@ -708,5 +733,12 @@ insert into public.live_alerts (student_id, status_type, message, is_active, upd
   ('a0000000-0000-4000-8000-000000000003', 'Needs Water', 'In Systems Lab 3, forgot my bottle.', true, now() - interval '25 minutes',
    'b0000000-0000-4000-8000-000000000004', 'Vikram Joshi', now() - interval '20 minutes'),
   ('a0000000-0000-4000-8000-000000000004', 'Severe Pain', 'Leaving the lab early.', true, now() - interval '5 minutes', null, null, null);
+
+-- Demo attacks (Attack Mode history)
+insert into public.migraine_attacks (student_id, started_at, ended_at, peak_pain, med_taken_at, relief, helped, notes) values
+  ('a0000000-0000-4000-8000-000000000001', now() - interval '9 days 5 hours', now() - interval '9 days 1 hour', 6, now() - interval '9 days 4 hours', array['dark_room','water','medicine'], 'dark_room', 'Started in the lab after 3 hours on the monitor.'),
+  ('a0000000-0000-4000-8000-000000000001', now() - interval '4 days 8 hours', now() - interval '4 days 2 hours', 8, now() - interval '4 days 7 hours', array['dark_room','medicine','cold_compress','rest'], 'medicine', 'Exam week, slept 4 hours.'),
+  ('a0000000-0000-4000-8000-000000000001', now() - interval '1 day 6 hours', now() - interval '1 day 3 hours', 7, now() - interval '1 day 5 hours', array['dark_room','water','snack'], 'water', null),
+  ('a0000000-0000-4000-8000-000000000002', now() - interval '5 days 4 hours', now() - interval '5 days 1 hour', 6, null, array['rest','water'], 'rest', null);
 
 -- Done ✔

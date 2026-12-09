@@ -17,7 +17,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastCtx.Provider value={toast}>
       {children}
-      <div className="fixed bottom-5 right-5 z-[60] flex w-[360px] flex-col gap-2" aria-live="polite">
+      <div className="fixed inset-x-4 bottom-24 z-[90] flex flex-col gap-2 sm:inset-x-auto sm:right-5 sm:w-[360px] lg:bottom-5" aria-live="polite">
         {toasts.map((t) => {
           const Icon = t.tone === 'ok' ? CheckCircle2 : t.tone === 'danger' ? AlertTriangle : Info
           return (

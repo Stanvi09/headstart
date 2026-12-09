@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Sun, LogOut, MonitorSmartphone, Shuffle, Loader2, Glasses, Menu, X, Home, LineChart, ShieldCheck, MapPin } from 'lucide-react'
+import { Sun, LogOut, MonitorSmartphone, Shuffle, Loader2, Glasses, Menu, X, Home, LineChart, ShieldCheck, MapPin, PenLine, Timer, MoreHorizontal } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useScreenTime } from '../context/ScreenTimeContext'
@@ -11,6 +11,8 @@ import { fmtMins } from '../lib/date'
 import { Avatar, cx } from './ui'
 import ScreenEdgeGlow from './ScreenEdgeGlow'
 import ScreenTimeConsentModal from './ScreenTimeConsentModal'
+import ScreenDimmer from './ScreenDimmer'
+import ScreenLock from './ScreenLock'
 
 export function LogoMark({ size = 34 }) {
   const gid = 'lg' + useId().replace(/:/g, '')
@@ -42,7 +44,7 @@ export function ThemeToggle({ compact, onSide }) {
         onSide ? 'text-side-muted hover:bg-side-hover hover:text-side-ink' : 'border border-line bg-surface text-muted hover:text-ink',
         compact && 'w-auto')}>
       {amber ? <Sun size={17} className="shrink-0" /> : <Glasses size={17} className="shrink-0" />}
-      <span className="truncate">{amber ? 'Daylight mode' : 'Migraine-safe mode'}</span>
+      <span className={compact ? 'hidden truncate sm:inline' : 'truncate'}>{amber ? 'Daylight mode' : 'Migraine-safe mode'}</span>
     </button>
   )
 }
@@ -97,14 +99,16 @@ function ScreenPill() {
 
 const NAV = {
   student: [
-    { to: '', label: 'Today', icon: Home },
-    { to: '/insights', label: 'Trends', icon: LineChart },
+    { to: '', label: 'Today', icon: Home, tab: true },
+    { to: '/log', label: 'Log', icon: PenLine, tab: true },
+    { to: '/insights', label: 'Trends', icon: LineChart, tab: true },
+    { to: '/focus', label: 'Focus', icon: Timer, tab: true },
     { to: '/care', label: 'Care circle', icon: ShieldCheck },
     { to: '/campus', label: 'Campus help', icon: MapPin },
   ],
   default: [
-    { to: '', label: 'Overview', icon: Home },
-    { to: '/campus', label: 'Campus help', icon: MapPin },
+    { to: '', label: 'Overview', icon: Home, tab: true },
+    { to: '/campus', label: 'Campus help', icon: MapPin, tab: true },
   ],
 }
 
@@ -149,6 +153,30 @@ function Sidebar({ onNavigate }) {
   )
 }
 
+function BottomNav({ onMore }) {
+  const { profile } = useAuth()
+  const base = roleHome(profile?.role)
+  const items = (NAV[profile?.role] || NAV.default).filter((i) => i.tab)
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
+      <div className="mx-auto flex max-w-lg">
+        {items.map((it) => (
+          <NavLink key={it.label} to={base + it.to} end
+            className={({ isActive }) => cx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition', isActive ? 'text-brand' : 'text-muted')}>
+            {({ isActive }) => (<>
+              <span className={cx('grid h-8 w-12 place-items-center rounded-full transition', isActive && 'bg-brand-soft')}><it.icon size={19} /></span>
+              {it.label}
+            </>)}
+          </NavLink>
+        ))}
+        <button onClick={onMore} className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-muted cursor-pointer">
+          <span className="grid h-8 w-12 place-items-center rounded-full"><MoreHorizontal size={19} /></span>More
+        </button>
+      </div>
+    </nav>
+  )
+}
+
 export default function AppShell() {
   const [open, setOpen] = useState(false)
   const loc = useLocation()
@@ -157,12 +185,15 @@ export default function AppShell() {
     <div className="min-h-screen lg:pl-[264px]">
       <ScreenEdgeGlow />
       <ScreenTimeConsentModal />
+      <ScreenLock />
+      <ScreenDimmer />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] overflow-y-auto lg:block">
         <Sidebar />
       </aside>
       {/* mobile / narrow top bar */}
       <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur lg:hidden">
         <Logo />
+        <div className="flex items-center gap-2"><ThemeToggle compact /></div>
         <button onClick={() => setOpen(true)} aria-label="Open menu" className="grid h-10 w-10 place-items-center rounded-xl border border-line text-ink cursor-pointer"><Menu size={20} /></button>
       </header>
       {open && (
@@ -174,10 +205,11 @@ export default function AppShell() {
           </div>
         </div>
       )}
-      <main className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <BottomNav onMore={() => setOpen(true)} />
+      <main className="mx-auto max-w-[1280px] px-4 pb-6 pt-5 sm:px-6 lg:px-8 lg:py-8">
         <Outlet />
       </main>
-      <footer className="mx-auto max-w-[1280px] px-4 pb-8 text-xs text-muted sm:px-6 lg:px-8">
+      <footer className="mx-auto max-w-[1280px] px-4 pb-28 text-xs text-muted sm:px-6 lg:px-8 lg:pb-8">
         HeadStart supports self-care and academic accommodations. It is not a diagnosis. Seek medical care for severe or unusual headaches.
       </footer>
     </div>

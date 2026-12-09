@@ -60,8 +60,8 @@ export default function LabAssistantDashboard() {
                 <div key={r.student_id} className={cx('rounded-xl border p-3.5', r.alert ? 'border-warn/50' : 'border-line')}>
                   <div className="flex flex-wrap items-center gap-3">
                     <Avatar name={r.full_name} tone={r.alert ? info.tone : 'neutral'} />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold">{r.full_name}</p>
+                    <div className="min-w-[150px] flex-1">
+                      <p className="truncate font-semibold">{r.full_name}</p>
                       <p className="text-xs text-muted">{r.department_or_hostel}</p>
                     </div>
                     {r.alert ? <Badge tone={info.tone} icon={info.icon}>{r.alert.status_type}</Badge> : <Badge tone="ok">No issues</Badge>}

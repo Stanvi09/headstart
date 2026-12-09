@@ -63,8 +63,8 @@ export default function WardenDashboard() {
               <div key={r.student_id} className={cx('rounded-xl border p-4', flagged ? 'border-warn/50' : 'border-line')}>
                 <div className="flex items-center gap-3">
                   <Avatar name={r.full_name} tone={r.severe ? 'danger' : flagged ? 'warn' : 'ok'} />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{r.full_name}</p>
+                  <div className="min-w-[150px] flex-1">
+                    <p className="truncate font-semibold">{r.full_name}</p>
                     <p className="truncate text-xs text-muted">{r.hostel}</p>
                   </div>
                   {!flagged && <Badge tone="ok">All good</Badge>}

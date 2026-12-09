@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
-import { localDate } from '../lib/date'
+import { localDate, fmtMins } from '../lib/date'
 import { useAuth } from './AuthContext'
+import { useToast } from './ToastContext'
 
 /**
  * Auto screen-time tracking (Page Visibility API + activity/idle detection).
@@ -11,13 +12,21 @@ import { useAuth } from './AuthContext'
 const Ctx = createContext(null)
 const TICK_S = 15
 const IDLE_MS = 5 * 60 * 1000
-const DEFAULT_SETTINGS = { dailyLimitHours: 4, breakEveryMins: 45, glowEnabled: true }
+const DEFAULT_SETTINGS = {
+  dailyLimitHours: 4, breakEveryMins: 45, glowEnabled: true, waterEveryMins: 0, checkinReminder: true,
+  dimLevel: 0, warmFilter: false, autoDim: true, lockOnLimit: true, limitAlerts: true,
+}
+
+export function notify(title, body) {
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, icon: '/icon-192.png' }) } catch { /* unsupported */ }
+}
 
 const read = (k, fallback) => { try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v) } catch { return fallback } }
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* ignore */ } }
 
 export function ScreenTimeProvider({ children }) {
   const { user, profile } = useAuth()
+  const toast = useToast()
   const uid = user?.id
   const isStudent = profile?.role === 'student'
 
@@ -27,6 +36,8 @@ export function ScreenTimeProvider({ children }) {
   const [continuousMins, setContinuousMins] = useState(0)
   const [glow, setGlow] = useState(null) // { reason, message }
   const [lastSync, setLastSync] = useState(null)
+  const [lock, setLockState] = useState({ graceUntil: 0, breakEndsAt: 0, overrides: 0, day: '' })
+  const [locked, setLocked] = useState(false)
 
   const secs = useRef(0), pending = useRef(0), cont = useRef(0)
   const lastInput = useRef(Date.now()), lastActive = useRef(Date.now())
@@ -37,6 +48,9 @@ export function ScreenTimeProvider({ children }) {
     if (!uid || !isStudent) return
     setConsentState(read(`hs_consent_${uid}`, null))
     setSettingsState({ ...DEFAULT_SETTINGS, ...read(`hs_st_settings_${uid}`, {}) })
+    const ls = read(`hs_lock_${uid}`, null)
+    // A session that starts already over the limit gets a 10-minute warning before the lock.
+    setLockState(ls && ls.day === localDate() ? ls : { graceUntil: Date.now() + 10 * 60000, breakEndsAt: 0, overrides: 0, day: localDate(), fresh: true })
     day.current = localDate()
     const saved = read(`hs_st_${uid}_${day.current}`, { secs: 0, pending: 0 })
     secs.current = saved.secs; pending.current = saved.pending
@@ -106,13 +120,92 @@ export function ScreenTimeProvider({ children }) {
     }
   }, [todayMins, continuousMins, settings, isStudent, glow?.reason])
 
+  // hydration + evening check-in reminders (while the site is open)
+  useEffect(() => {
+    if (!uid || !isStudent) return
+    const startedAt = Date.now()
+    const t = setInterval(() => {
+      const now = Date.now(), day = localDate()
+      if (settings.waterEveryMins > 0) {
+        const last = Number(read(`hs_last_water_${uid}`, 0)) || startedAt
+        if (now - last >= settings.waterEveryMins * 60000) {
+          write(`hs_last_water_${uid}`, now)
+          notify('Water break', 'A few sips now helps keep headaches away.')
+          setGlow({ reason: 'timer', message: 'Hydration reminder: drink a glass of water now. Use the +250 ml button on Today to log it.' })
+        }
+      }
+      if (settings.checkinReminder && new Date().getHours() >= 21 && !read(`hs_logged_${uid}_${day}`, false) && !read(`hs_nudged_${uid}_${day}`, false)) {
+        write(`hs_nudged_${uid}_${day}`, true)
+        notify('HeadStart check-in', 'You haven’t logged today. It takes 30 seconds.')
+        setGlow({ reason: 'timer', message: 'You haven’t done today’s check-in yet. It takes about 30 seconds and keeps your risk score accurate.' })
+      }
+    }, 30000)
+    return () => clearInterval(t)
+  }, [uid, isStudent, settings.waterEveryMins, settings.checkinReminder])
+
+  // escalating limit alerts + limit lock
+  const limitMins = settings.dailyLimitHours * 60
+  const saveLock = (n) => { setLockState(n); write(`hs_lock_${uid}`, n) }
+  useEffect(() => {
+    if (!uid || !isStudent || consent !== 'granted') return
+    const day = localDate()
+    const fired = read(`hs_alerts_${uid}_${day}`, {})
+    const fire = (key, title, body, tone = 'info') => {
+      if (fired[key]) return
+      fired[key] = true; write(`hs_alerts_${uid}_${day}`, fired)
+      notify(title, body); toast?.[tone === 'error' ? 'error' : 'info'](`${title}. ${body}`)
+    }
+    const left = limitMins - todayMins
+    if (lock.fresh && todayMins > 0) {
+      // Session opened already near/over the limit: record past stages silently, show one clear message.
+      ['warn', 'limit', ...Array.from({ length: Math.max(0, Math.floor(-left / 30)) }, (_, i) => `over${i + 1}`)].forEach((k) => { if (left <= (k === 'warn' ? 45 : 0)) fired[k] = true })
+      write(`hs_alerts_${uid}_${day}`, fired)
+      saveLock({ ...lock, fresh: false })
+      if (left <= 0) toast?.info(settings.lockOnLimit
+        ? `You’re ${fmtMins(-left)} over today’s ${settings.dailyLimitHours}h screen limit. HeadStart will lock in 10 minutes. Change this in Focus.`
+        : `You’re ${fmtMins(-left)} over today’s ${settings.dailyLimitHours}h screen limit.`)
+      return
+    }
+    if (settings.limitAlerts) {
+      if (left <= 45 && left > 0) fire('warn', `${left} min of screen budget left`, 'Plan a break and finish the most important task first.')
+      if (left <= 0) fire('limit', `You've reached your ${settings.dailyLimitHours}h screen limit`, settings.lockOnLimit ? 'HeadStart will lock so you can take a proper break.' : 'Rest your eyes and drink some water.', 'error')
+      if (left <= -30) fire(`over${Math.floor(-left / 30)}`, `${Math.round(-left)} min over your screen limit`, 'Long screen sessions are a top migraine trigger for you.', 'error')
+    }
+  }, [todayMins, limitMins, uid, isStudent, consent, settings.limitAlerts, settings.lockOnLimit]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!isStudent || consent !== 'granted' || !settings.lockOnLimit) { setLocked(false); return }
+    const check = () => setLocked(todayMins >= limitMins && Date.now() > lock.graceUntil)
+    check()
+    const t = setInterval(check, 5000)
+    return () => clearInterval(t)
+  }, [todayMins, limitMins, lock.graceUntil, isStudent, consent, settings.lockOnLimit])
+
+  const startLockBreak = (mins = 15) => saveLock({ ...lock, breakEndsAt: Date.now() + mins * 60000 })
+  const finishLockBreak = () => { saveLock({ ...lock, breakEndsAt: 0, graceUntil: Date.now() + 30 * 60000 }); cont.current = 0; setContinuousMins(0) }
+  const overrideLock = (mins = 15) => saveLock({ ...lock, graceUntil: Date.now() + mins * 60000, overrides: (lock.overrides || 0) + 1 })
+
+  // in-app dimming: manual level, plus auto-dim as the budget runs out and after 9 PM
+  const pct = limitMins ? todayMins / limitMins : 0
+  const autoLevel = settings.autoDim && isStudent && consent === 'granted'
+    ? Math.min(35, Math.max(0, (pct - 0.5) / 0.5) * 35) + (new Date().getHours() >= 21 ? 10 : 0)
+    : 0
+  const dimLevel = Math.min(70, Math.max(settings.dimLevel || 0, autoLevel))
+
+  const requestNotifications = async () => {
+    try { if ('Notification' in window) return await Notification.requestPermission() } catch { /* unsupported */ }
+    return 'unsupported'
+  }
+  const markLogged = (day) => write(`hs_logged_${uid}_${day}`, true)
+
   const dismissGlow = (snoozeMins = 20) => { snoozeUntil.current = Date.now() + snoozeMins * 60000; setGlow(null) }
   const takeBreak = () => { cont.current = 0; setContinuousMins(0); dismissGlow(20) }
   const triggerGlow = (message) => setGlow({ reason: 'timer', message })
 
   const value = {
     enabled: isStudent, consent, setConsent, settings, setSettings,
-    todayMins, continuousMins, glow, dismissGlow, takeBreak, triggerGlow, lastSync, syncNow: sync,
+    todayMins, continuousMins, glow, dismissGlow, takeBreak, triggerGlow, lastSync, syncNow: sync, requestNotifications, markLogged,
+    locked, lock, startLockBreak, finishLockBreak, overrideLock, dimLevel, autoLevel, limitMins,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

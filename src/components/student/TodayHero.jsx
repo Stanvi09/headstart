@@ -1,4 +1,4 @@
-import { Moon, Droplets, MonitorSmartphone, PenLine, Sparkles } from 'lucide-react'
+import { Moon, Droplets, MonitorSmartphone, PenLine, Sparkles, Zap, Coffee } from 'lucide-react'
 import { ActivityRings, cx } from '../ui'
 import { riskLevel } from '../../lib/risk'
 import { fmtMins } from '../../lib/date'
@@ -6,7 +6,7 @@ import { fmtMins } from '../../lib/date'
 const LEVEL_TEXT = { Low: 'Low risk', Moderate: 'Moderate risk', High: 'High risk' }
 
 /** Big readiness-style card: risk ring + active triggers + today's top tip. */
-export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog }) {
+export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog, onAttack }) {
   const lvl = riskLevel(score)
   const R = 62, C = 2 * Math.PI * R
   const active = factors.filter((f) => f.active)
@@ -41,9 +41,14 @@ export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog }
               </span>
             )) : <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold"><Sparkles size={12} /> All clear</span>}
           </div>
-          <button onClick={onLog} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#312e81] shadow-sm transition hover:brightness-95 cursor-pointer amber:bg-brand amber:text-brand-ink">
-            <PenLine size={16} /> {isSaved ? 'Update today’s check-in' : 'Do today’s 30-second check-in'}
-          </button>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button onClick={onLog} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#312e81] shadow-sm transition hover:brightness-95 cursor-pointer amber:bg-brand amber:text-brand-ink">
+              <PenLine size={16} /> {isSaved ? 'Update check-in' : '30-second check-in'}
+            </button>
+            <button onClick={onAttack} className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/30 backdrop-blur transition hover:bg-white/25 cursor-pointer amber:bg-black/25 amber:text-ink amber:ring-line">
+              <Zap size={16} /> Migraine starting?
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -51,7 +56,7 @@ export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog }
 }
 
 /** Sleep / water / screen activity rings. */
-export function RingsCard({ sleep, water, screenMins, screenLimitH }) {
+export function RingsCard({ sleep, water, screenMins, screenLimitH, caffeine = 0, onAdd, adding }) {
   const rings = [
     { label: 'Sleep', value: sleep ?? 0, max: 8, color: 'var(--c-sleep)', display: sleep != null ? `${sleep}h` : '—', goal: 'of 8h', icon: Moon },
     { label: 'Water', value: water ?? 0, max: 2.5, color: 'var(--c-water)', display: water != null ? `${water}L` : '—', goal: 'of 2.5L', icon: Droplets },
@@ -63,7 +68,7 @@ export function RingsCard({ sleep, water, screenMins, screenLimitH }) {
       <p className="text-[13px] text-muted">Close sleep and water; keep screen inside its budget.</p>
       <div className="mt-4 flex flex-1 flex-wrap items-center justify-center gap-6">
         <ActivityRings rings={rings} size={168} stroke={15} />
-        <ul className="min-w-[150px] flex-1 space-y-3">
+        <ul className="min-w-[180px] flex-1 space-y-3">
           {rings.map((r) => {
             const over = r.label === 'Screen' && r.value > r.max
             return (
@@ -80,6 +85,19 @@ export function RingsCard({ sleep, water, screenMins, screenLimitH }) {
           })}
         </ul>
       </div>
+      {onAdd && (
+        <div className="mt-5 grid grid-cols-2 gap-2 border-t border-line pt-4">
+          <button onClick={() => onAdd('hydration_liters', 0.25)} disabled={adding}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-bold transition hover:brightness-95 disabled:opacity-60 cursor-pointer"
+            style={{ background: 'color-mix(in oklab, var(--c-water) 14%, transparent)', color: 'var(--c-water)' }}>
+            <Droplets size={15} /> +250 ml
+          </button>
+          <button onClick={() => onAdd('caffeine_cups', 1)} disabled={adding}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-bold text-muted transition hover:text-ink disabled:opacity-60 cursor-pointer">
+            <Coffee size={15} /> +1 <span className="tabular font-semibold opacity-70">({caffeine} today)</span>
+          </button>
+        </div>
+      )}
     </section>
   )
 }

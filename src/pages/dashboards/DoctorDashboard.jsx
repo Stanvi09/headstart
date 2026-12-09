@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Stethoscope, FileDown, Pill, AlertTriangle, Activity, Moon, LineChart, Users, NotebookPen, Sparkles } from 'lucide-react'
+import { Stethoscope, FileDown, Pill, AlertTriangle, Activity, Moon, LineChart, Users, NotebookPen, Sparkles, Zap } from 'lucide-react'
+import { reliefLabel } from '../../components/student/AttackMode'
 import { PageHeader, Card, Stat, Badge, Avatar, Button, EmptyState, Spinner, cx, toneClass } from '../../components/ui'
 import TriggerCharts from '../../components/TriggerCharts'
 import { useMyStudents } from '../../lib/useMyStudents'
@@ -21,6 +22,7 @@ export default function DoctorDashboard() {
   const [allLogs, setAllLogs] = useState([])
   const [selected, setSelected] = useState(null)
   const [diary, setDiary] = useState([])
+  const [attacks, setAttacks] = useState([])
 
   useEffect(() => {
     supabase.from('habit_logs').select('*').gte('log_date', shiftDate(localDate(), -13)).order('log_date')
@@ -31,6 +33,8 @@ export default function DoctorDashboard() {
     if (!selected) return
     supabase.from('diary_entries').select('*').eq('student_id', selected).order('log_date', { ascending: false }).limit(10)
       .then(({ data }) => setDiary(data || []))
+    supabase.from('migraine_attacks').select('*').eq('student_id', selected).gte('started_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('started_at', { ascending: false })
+      .then(({ data }) => setAttacks(data || []))
   }, [selected])
 
   const byPatient = useMemo(() => allLogs.reduce((m, l) => ((m[l.student_id] ||= []).push(l), m), {}), [allLogs])
@@ -80,8 +84,9 @@ export default function DoctorDashboard() {
 
           <div className="space-y-5 lg:col-span-9">
             {alert && (
-              <div className={cx('flex items-center gap-3 rounded-2xl px-4 py-3 fade-up', toneClass(statusInfo(alert.status_type).tone))}>
-                <AlertTriangle size={18} /><b>Live now:</b> {alert.status_type}{alert.message ? ` · “${alert.message}”` : ''} <span className="ml-auto text-xs">{timeAgo(alert.updated_at)}</span>
+              <div className={cx('flex items-start gap-3 rounded-2xl px-4 py-3 text-sm fade-up', toneClass(statusInfo(alert.status_type).tone))}>
+                <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+                <p className="min-w-0 flex-1"><b>Live now: {alert.status_type}</b>{alert.message ? ` · “${alert.message}”` : ''} <span className="whitespace-nowrap text-xs opacity-80">· {timeAgo(alert.updated_at)}</span></p>
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -126,6 +131,38 @@ export default function DoctorDashboard() {
                 </Card>
               </div>
             </div>
+
+            <Card title="Attack log" icon={Zap} tone="danger" subtitle="Recorded live in Attack Mode · last 30 days">
+              {(() => {
+                const done = attacks.filter((a) => a.ended_at)
+                if (!attacks.length) return <p className="text-sm text-muted">No attacks recorded in Attack Mode yet.</p>
+                const durs = done.map((a) => (new Date(a.ended_at) - new Date(a.started_at)) / 36e5)
+                const helped = done.reduce((m, a) => (a.helped ? { ...m, [a.helped]: (m[a.helped] || 0) + 1 } : m), {})
+                const top = Object.entries(helped).sort((a, b) => b[1] - a[1])[0]
+                return (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {[['Attacks', attacks.length], ['Avg duration', durs.length ? `${(durs.reduce((x, y) => x + y, 0) / durs.length).toFixed(1)}h` : '—'],
+                        ['Avg peak pain', `${(attacks.reduce((x, a) => x + a.peak_pain, 0) / attacks.length).toFixed(1)}/10`], ['Helped most', top ? (top[0] === 'nothing' ? 'Nothing' : reliefLabel(top[0])) : '—']].map(([l, v]) => (
+                        <div key={l} className="rounded-xl bg-surface-2/70 p-3"><p className="text-xs font-semibold text-muted">{l}</p><p className="mt-1 truncate font-display text-lg font-bold">{v}</p></div>
+                      ))}
+                    </div>
+                    <ul className="divide-y divide-line">
+                      {attacks.slice(0, 5).map((a) => (
+                        <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                          <span className="font-semibold">{new Date(a.started_at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                          <span className="flex flex-wrap gap-1.5">
+                            <Badge tone={a.peak_pain >= 7 ? 'danger' : 'warn'}>Peak {a.peak_pain}/10</Badge>
+                            {a.ended_at ? <Badge>{((new Date(a.ended_at) - new Date(a.started_at)) / 36e5).toFixed(1)}h</Badge> : <Badge tone="danger">ongoing</Badge>}
+                            {a.med_taken_at && <Badge tone="info" icon={Pill}>medicine at {Math.round((new Date(a.med_taken_at) - new Date(a.started_at)) / 60000)} min</Badge>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )
+              })()}
+            </Card>
 
             <Card title="Private diary notes" icon={NotebookPen} subtitle={patient?.permissions?.diary ? 'Shared with you by the student' : 'Not shared'}>
               {patient?.permissions?.diary && diary.length

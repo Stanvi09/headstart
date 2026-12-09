@@ -67,12 +67,12 @@ export default function StudyTimer() {
           </div>
         </div>
         <div className="min-w-0 flex-1 space-y-3">
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {PRESETS.map((p) => (
-              <button key={p.l} onClick={() => pick(p)} className={cx('rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer', preset.l === p.l ? 'border-brand text-brand' : 'border-line text-muted')}>{p.l}</button>
+              <button key={p.l} onClick={() => pick(p)} className={cx('whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer', preset.l === p.l ? 'border-brand text-brand' : 'border-line text-muted')}>{p.l}</button>
             ))}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" icon={running ? Pause : Play} onClick={() => setRunning((r) => !r)}>{running ? 'Pause' : 'Start'}</Button>
             <Button size="sm" variant="outline" icon={RotateCcw} onClick={reset}>Reset</Button>
           </div>

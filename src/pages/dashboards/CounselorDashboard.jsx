@@ -57,6 +57,7 @@ export default function CounselorDashboard() {
           <div className="grid gap-5 lg:grid-cols-12">
             <Card className="lg:col-span-8" title="Burnout heatmap" icon={Grid3x3} subtitle={m.desc}
               action={<Tabs tabs={METRICS.map(({ value, label }) => ({ value, label }))} value={metric} onChange={setMetric} />}>
+              <p className="mb-2 text-xs text-muted sm:hidden">Swipe sideways to see all 14 days →</p>
               <div className="overflow-x-auto scrollbar-thin">
                 <div className="min-w-[640px]">
                   <div className="grid gap-1" style={{ gridTemplateColumns: `120px repeat(${days.length}, 1fr)` }}>

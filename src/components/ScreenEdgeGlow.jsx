@@ -8,7 +8,7 @@ export default function ScreenEdgeGlow() {
   return (
     <>
       <div className="edge-glow pointer-events-none fixed inset-0 z-[55]" aria-hidden />
-      <div role="status" className="fade-up fixed bottom-6 left-1/2 z-[56] w-[min(560px,92vw)] -translate-x-1/2 rounded-2xl border border-brand/40 bg-surface p-4 shadow-2xl">
+      <div role="status" className="fade-up fixed bottom-24 left-1/2 z-[56] lg:bottom-6 w-[min(560px,92vw)] -translate-x-1/2 rounded-2xl border border-brand/40 bg-surface p-4 shadow-2xl">
         <div className="flex items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-warn-soft text-warn"><Eye size={20} /></span>
           <div className="flex-1">
