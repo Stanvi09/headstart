@@ -3,8 +3,9 @@
 # Run in Google Cloud Shell:  curl -sL https://raw.githubusercontent.com/Stanvi09/headstart/main/scripts/publish-rules.sh | bash
 set -e
 P=${1:-headstart-12b97}
+REF=${2:-main}
 API=https://firebaserules.googleapis.com/v1/projects/$P
-curl -sfL https://raw.githubusercontent.com/Stanvi09/headstart/main/firestore.rules -o /tmp/r.rules
+curl -sfL https://raw.githubusercontent.com/Stanvi09/headstart/$REF/firestore.rules -o /tmp/r.rules
 echo "Downloaded rules: $(wc -l < /tmp/r.rules) lines"
 T=$(gcloud auth print-access-token)
 H=(-H "Authorization: Bearer $T" -H "x-goog-user-project: $P" -H "Content-Type: application/json")

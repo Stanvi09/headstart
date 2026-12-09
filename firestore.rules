@@ -7,7 +7,8 @@ service cloud.firestore {
     // ---------- helpers ----------
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
-    function path(p) { return /databases/$(database)/documents/$(p); }
+    // Multi-segment document path, e.g. docPath('users/' + uid())
+    function docPath(p) { return path('/databases/' + database + '/documents/' + p); }
     function myRole() { return get(/databases/$(database)/documents/users/$(uid())).data.role; }
     function isStudent() { return signedIn() && myRole() == 'student'; }
     function ownsId(docId) { return signedIn() && docId.split('_')[0] == uid(); }
@@ -44,7 +45,7 @@ service cloud.firestore {
 
     // ---------- users ----------
     match /users/{userId} {
-      allow get: if signedIn() && (userId == uid() || linked(userId) || exists(path('careLinks/' + uid() + '_' + userId)));
+      allow get: if signedIn() && (userId == uid() || linked(userId) || exists(docPath('careLinks/' + uid() + '_' + userId)));
       allow list: if false;
       allow create: if signedIn() && userId == uid() && validRole(request.resource.data.role)
         && request.resource.data.email == request.auth.token.email.lower();
@@ -58,7 +59,7 @@ service cloud.firestore {
       allow list: if false;
       allow create, update: if signedIn() && email == request.auth.token.email.lower()
         && request.resource.data.uid == uid()
-        && request.resource.data.role == getAfter(path('users/' + uid())).data.role;
+        && request.resource.data.role == getAfter(docPath('users/' + uid())).data.role;
       allow delete: if false;
     }
 
@@ -68,8 +69,8 @@ service cloud.firestore {
       allow create: if isStudent()
         && request.resource.data.student_id == uid()
         && linkId == uid() + '_' + request.resource.data.member_id
-        && get(path('emailIndex/' + request.resource.data.member_email)).data.uid == request.resource.data.member_id
-        && get(path('emailIndex/' + request.resource.data.member_email)).data.role == request.resource.data.member_role;
+        && get(docPath('emailIndex/' + request.resource.data.member_email)).data.uid == request.resource.data.member_id
+        && get(docPath('emailIndex/' + request.resource.data.member_email)).data.role == request.resource.data.member_role;
       allow update: if false;
       allow delete: if signedIn() && (resource.data.student_id == uid() || resource.data.member_id == uid());
     }
@@ -109,12 +110,12 @@ service cloud.firestore {
         && request.resource.data.student_id == uid()
         && request.resource.data.status == 'pending'
         && request.resource.data.approved_by == null
-        && get(path('habitLogs/' + request.resource.data.log_id)).data.student_id == uid()
-        && get(path('habitLogs/' + request.resource.data.log_id)).data.risk_score >= 75
-        && get(path('habitLogs/' + request.resource.data.log_id)).data.pain_level >= 6
-        && request.resource.data.risk_score == get(path('habitLogs/' + request.resource.data.log_id)).data.risk_score
-        && request.resource.data.pain_level == get(path('habitLogs/' + request.resource.data.log_id)).data.pain_level
-        && request.time < get(path('habitLogs/' + request.resource.data.log_id)).data.logged_at + duration.value(36, 'h');
+        && get(docPath('habitLogs/' + request.resource.data.log_id)).data.student_id == uid()
+        && get(docPath('habitLogs/' + request.resource.data.log_id)).data.risk_score >= 75
+        && get(docPath('habitLogs/' + request.resource.data.log_id)).data.pain_level >= 6
+        && request.resource.data.risk_score == get(docPath('habitLogs/' + request.resource.data.log_id)).data.risk_score
+        && request.resource.data.pain_level == get(docPath('habitLogs/' + request.resource.data.log_id)).data.pain_level
+        && request.time < get(docPath('habitLogs/' + request.resource.data.log_id)).data.logged_at + duration.value(36, 'h');
       // Only the targeted role, in the student's circle, may approve or decline.
       allow update: if signedIn() && (
         (uid() in resource.data.visible_to && myRole() == resource.data.target_role
@@ -133,10 +134,10 @@ service cloud.firestore {
         || myRole() in ['professor', 'lab_assistant', 'doctor', 'counselor']);
       allow list: if false;
       allow create: if isStudent() && request.resource.data.student_id == uid()
-        && getAfter(path('passes/' + request.resource.data.pass_id)).data.verification_code == code;
+        && getAfter(docPath('passes/' + request.resource.data.pass_id)).data.verification_code == code;
       allow update: if signedIn() && onlyChanges(['status', 'expires_at'])
-        && uid() in get(path('passes/' + resource.data.pass_id)).data.visible_to
-        && myRole() == get(path('passes/' + resource.data.pass_id)).data.target_role;
+        && uid() in get(docPath('passes/' + resource.data.pass_id)).data.visible_to
+        && myRole() == get(docPath('passes/' + resource.data.pass_id)).data.target_role;
       allow delete: if signedIn() && resource.data.student_id == uid();
     }
 
