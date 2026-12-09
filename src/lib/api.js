@@ -53,12 +53,33 @@ const FRIENDLY = {
   'auth/too-many-requests': 'Too many attempts. Please wait a minute and try again.',
   'auth/network-request-failed': 'No internet connection. Check your network and try again.',
   'auth/invalid-email': 'Please enter a valid email address.',
+  'auth/internal-error': 'The sign-in service is busy right now. Please wait a few seconds and try again.',
+  'unavailable': 'Can’t reach the server right now. Check your connection and try again.',
+  'deadline-exceeded': 'The server took too long to respond. Please try again.',
 }
-export const friendly = (e) => FRIENDLY[e?.code] || e?.message || 'Something went wrong.'
+export const friendly = (e) => {
+  if (FRIENDLY[e?.code]) return FRIENDLY[e.code]
+  if (/DB_TIMEOUT|INTERNAL/i.test(e?.message || '')) return FRIENDLY['auth/internal-error']
+  if (e?.code === 'permission-denied') return 'You don’t have permission to do that.'
+  // HeadStart's own errors (no Firebase code) already have readable messages
+  if (!e?.code || e.code === 'unverified') return e?.message || 'Something went wrong. Please try again.'
+  return 'Something went wrong. Please try again.'
+}
+
+// Firebase occasionally returns temporary errors (e.g. DB_TIMEOUT). Retry those quietly.
+const TRANSIENT = /auth\/internal-error|auth\/network-request-failed|DB_TIMEOUT|unavailable|deadline-exceeded/i
+async function withRetry(fn, tries = 3) {
+  for (let i = 0; ; i++) {
+    try { return await fn() } catch (e) {
+      if (i >= tries - 1 || !TRANSIENT.test(`${e?.code} ${e?.message}`)) throw e
+      await new Promise((r) => setTimeout(r, 700 * 2 ** i))
+    }
+  }
+}
 
 export async function signUp({ email, password, fullName, role, dept = null }) {
   const r = ROLE_SET.includes(role) ? role : 'student'
-  const cred = await createUserWithEmailAndPassword(auth, email, password)
+  const cred = await withRetry(() => createUserWithEmailAndPassword(auth, email, password))
   const uid = cred.user.uid
   const profile = { full_name: fullName, email, role: r, department_or_hostel: dept, privacy_settings: DEFAULT_PRIVACY, created_at: serverTimestamp() }
   const b = writeBatch(db)
@@ -73,7 +94,7 @@ export async function signUp({ email, password, fullName, role, dept = null }) {
 }
 
 export async function signIn(email, password) {
-  const cred = await signInWithEmailAndPassword(auth, email, password)
+  const cred = await withRetry(() => signInWithEmailAndPassword(auth, email, password))
   if (!cred.user.emailVerified && !isDemoEmail(email)) {
     await fbSignOut(auth)
     throw err('Please verify your email first. Open the link we sent to your inbox, then sign in again.', 'unverified')
@@ -82,11 +103,11 @@ export async function signIn(email, password) {
 }
 
 export async function resendVerification(email, password) {
-  const cred = await signInWithEmailAndPassword(auth, email, password)
-  await sendEmailVerification(cred.user, { url: window.location.origin + '/login' })
+  const cred = await withRetry(() => signInWithEmailAndPassword(auth, email, password))
+  await withRetry(() => sendEmailVerification(cred.user, { url: window.location.origin + '/login' }))
   await fbSignOut(auth)
 }
-export const resetPassword = (email) => sendPasswordResetEmail(auth, email, { url: window.location.origin + '/login' })
+export const resetPassword = (email) => withRetry(() => sendPasswordResetEmail(auth, email, { url: window.location.origin + '/login' }))
 export const signOut = () => fbSignOut(auth)
 
 // ---------- profiles ----------
