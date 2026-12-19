@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Inbox, Stethoscope, FileCheck2, XCircle, Activity, CalendarDays, Moon, Pill, MonitorSmartphone, ClipboardList } from 'lucide-react'
+import { Inbox, Stethoscope, FileCheck2, XCircle, Activity, CalendarDays, Moon, Pill, MonitorSmartphone, ClipboardList, Radio, CheckCheck } from 'lucide-react'
+import { UpdateRow } from '../student/SymptomUpdate'
 import { Card, Button, Badge, Tabs, EmptyState, Avatar, Stepper, Field, Spinner, PrivacyNote, inputClass, cx } from '../ui'
 import { AiReport, SeverityBadge, itemTypeLabel, symptomLabel, RedFlagWarning } from '../cases'
 import { SEVERITIES, severityInfo } from '../../lib/ollama'
@@ -57,9 +58,11 @@ function ReviewForm({ c, onDone }) {
   )
 }
 
-function CaseDetail({ c }) {
+function CaseDetail({ c, updates = [] }) {
   const r = c.report
   const ctx = c.context || {}
+  const unseen = updates.filter((u) => !u.seen_at).map((u) => u.id).join(',')
+  useEffect(() => { if (unseen) api.markUpdatesSeen(unseen.split(',')) }, [unseen])
   return (
     <div className="space-y-5">
       <Card>
@@ -92,6 +95,22 @@ function CaseDetail({ c }) {
           {r.notes && <p className="mt-1 text-sm"><span className="text-muted">Notes:</span> {r.notes}</p>}
         </Card>
       </div>
+
+      <Card title="Live symptom updates" icon={Radio} tone="info"
+        subtitle={updates.length ? `${updates.length} update${updates.length > 1 ? 's' : ''} since the report · newest first` : 'The student can send pain and symptom updates from their portal. They appear here instantly.'}>
+        {updates.length > 0 && (
+          <>
+            <div className="mb-3 flex items-end gap-1" aria-label="Pain over time">
+              {[{ pain_level: r.pain_level, id: 'report' }, ...[...updates].reverse()].map((u, i) => (
+                <span key={u.id} title={`Pain ${u.pain_level}/10`} className={cx('w-5 rounded-t', u.pain_level >= 7 ? 'bg-danger' : u.pain_level >= 4 ? 'bg-warn' : 'bg-ok', i === 0 && 'opacity-50')}
+                  style={{ height: 6 + u.pain_level * 5 }} />
+              ))}
+              <span className="ml-2 text-xs text-muted">pain: report → now</span>
+            </div>
+            <ul className="space-y-2">{updates.map((u) => <UpdateRow key={u.id} u={u} />)}</ul>
+          </>
+        )}
+      </Card>
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card title="Last 7 days" icon={Moon} subtitle="Attached by the student’s app at report time">
@@ -140,6 +159,13 @@ export default function CaseQueue() {
   const [tab, setTab] = useState('pending')
   const [selected, setSelected] = useState(null)
   const seen = useRef(null)
+  const [updates, setUpdates] = useState([])
+  const seenUpd = useRef(null)
+  useEffect(() => api.watchUpdatesForDoctor(profile.id, (list) => {
+    if (seenUpd.current) for (const u of list) if (!seenUpd.current.has(u.id)) toast.info(`Live update from ${u.student_name}: pain ${u.pain_level}/10, ${u.trend}`)
+    seenUpd.current = new Set(list.map((u) => u.id))
+    setUpdates(list)
+  }), [profile.id, toast])
 
   useEffect(() => api.watchCasesForDoctor(profile.id, (list) => {
     if (seen.current && list.some((c) => !seen.current.has(c.id))) toast.info('New episode report to review')
@@ -178,10 +204,31 @@ export default function CaseQueue() {
             </div>
           )}
         </Card>
+        <Card title="Live symptom updates" icon={Radio} tone="info" bodyClass="px-3 pb-3"
+          action={updates.some((u) => !u.seen_at) && <Badge tone="info">{updates.filter((u) => !u.seen_at).length} new</Badge>}>
+          {!updates.length ? <p className="px-2 text-sm text-muted">Patients’ pain and symptom check-ins appear here as they send them.</p> : (
+            <ul className="space-y-2">
+              {updates.slice(0, 6).map((u) => (
+                <li key={u.id}>
+                  <button onClick={() => {
+                    const target = cases.find((c) => c.id === u.case_id)
+                    if (target) { setTab(target.status === 'awaiting_doctor' ? 'pending' : 'reviewed'); setSelected(target.id) }
+                    else api.markUpdatesSeen([u.id])
+                  }} className={cx('w-full text-left cursor-pointer', !u.seen_at && 'ring-2 ring-info/40 rounded-xl')}>
+                    <ul><UpdateRow u={u} showName /></ul>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {updates.some((u) => !u.seen_at && !u.case_id) && (
+            <Button size="sm" variant="ghost" icon={CheckCheck} className="mt-2" onClick={() => api.markUpdatesSeen(updates.filter((u) => !u.seen_at && !u.case_id).map((u) => u.id))}>Mark all general updates seen</Button>
+          )}
+        </Card>
         <PrivacyNote>You see full reports only from students who sent them to you. Professors only receive the certificate: severity, rest days and deadlines.</PrivacyNote>
       </div>
       <div className="lg:col-span-8">
-        {current ? <CaseDetail key={current.id} c={current} /> : <Card><EmptyState icon={Stethoscope} title="No report selected">Pick a report on the left.</EmptyState></Card>}
+        {current ? <CaseDetail key={current.id} c={current} updates={updates.filter((u) => u.case_id === current.id)} /> : <Card><EmptyState icon={Stethoscope} title="No report selected">Pick a report on the left.</EmptyState></Card>}
       </div>
     </div>
   )

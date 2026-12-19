@@ -122,6 +122,9 @@ export default function SetupDemo() {
       const context = api.weekContext(logs)
       await api.submitCase(profile, { report, schedule, ai: ruleAssess({ ...report, schedule, context }), doctorId: docId, context, createdAt: new Date(Date.now() - 35 * 6e4) })
       await api.broadcastStatus(profile, 'Photophobia / Needs Quiet', 'Lying down in the room, please keep lights off.')
+      const openCase = (await api.listMyCases(uid)).find((x) => x.status === 'awaiting_doctor' && x.report.pain_level === 7)
+      for (const u of await new Promise((res) => { const un = api.watchMyUpdates(uid, (l) => { un(); res(l) }) })) await deleteDoc(doc(db, 'symptomUpdates', u.id)).catch(() => {})
+      if (openCase) await api.sendSymptomUpdate(profile, { doctorId: docId, caseId: openCase.id, pain_level: 8, symptoms: ['light_sensitivity', 'nausea'], trend: 'worse', note: 'Vomited once after lunch, paracetamol hasn’t helped.' })
       log('New report waiting for the doctor; parent and friend alerted')
 
       // doctor certifies the past report; professor gives a retest

@@ -375,6 +375,27 @@ export const watchCaseAlertsForMe = (uid, cb) =>
 export const ackCaseAlert = (caseId, me) =>
   updateDoc(doc(db, 'caseAlerts', caseId), { ack_by: me.id, ack_name: me.full_name, ack_at: serverTimestamp() })
 
+// ---------- live symptom updates: patient → doctor ----------
+/** trend: 'better' | 'same' | 'worse'. caseId links the update to an episode report (optional). */
+export async function sendSymptomUpdate(student, { doctorId, caseId, pain_level, symptoms, trend, note }) {
+  const circle = await myCareCircle(student.id)
+  const doctor = circle.find((m) => m.member_id === doctorId && m.role === 'doctor')
+  if (!doctor) throw err('Pick a doctor from your care circle first.')
+  const ref = doc(collection(db, 'symptomUpdates'))
+  await setDoc(ref, {
+    student_id: student.id, student_name: student.full_name, doctor_id: doctor.member_id, doctor_name: doctor.full_name,
+    case_id: caseId || null, pain_level: Number(pain_level) || 0, symptoms: symptoms || [], trend: trend || 'same',
+    note: note?.trim() || null, seen_at: null, created_at: serverTimestamp(),
+  })
+  return ref.id
+}
+const byCreatedDesc = (qs) => listOf(qs).sort(newest('created_at'))
+export const watchMyUpdates = (uid, cb) =>
+  onSnapshot(query(collection(db, 'symptomUpdates'), where('student_id', '==', uid)), (qs) => cb(byCreatedDesc(qs)), () => cb([]))
+export const watchUpdatesForDoctor = (uid, cb) =>
+  onSnapshot(query(collection(db, 'symptomUpdates'), where('doctor_id', '==', uid)), (qs) => cb(byCreatedDesc(qs)), () => cb([]))
+export const markUpdatesSeen = (ids) => Promise.all(ids.map((id) => updateDoc(doc(db, 'symptomUpdates', id), { seen_at: serverTimestamp() }).catch(() => {})))
+
 // ---------- live alerts ----------
 export const watchMyAlert = (uid, cb) => onSnapshot(doc(db, 'liveAlerts', uid), (s) => cb(plain(s)), () => {})
 

@@ -131,6 +131,20 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.student_id == uid() && resource.data.status == 'awaiting_doctor';
     }
 
+    // Live symptom updates from the patient to their chosen doctor.
+    match /symptomUpdates/{updateId} {
+      allow read: if signedIn() && (resource.data.student_id == uid() || resource.data.doctor_id == uid());
+      allow create: if isStudent()
+        && request.resource.data.student_id == uid()
+        && request.resource.data.seen_at == null
+        && request.resource.data.created_at == request.time
+        && linkedAs(uid(), request.resource.data.doctor_id, 'doctor')
+        && (request.resource.data.case_id == null || caseDoc(request.resource.data.case_id).student_id == uid());
+      // the doctor only records that they have seen it
+      allow update: if signedIn() && resource.data.doctor_id == uid() && onlyChanges(['seen_at']) && request.resource.data.seen_at == request.time;
+      allow delete: if signedIn() && resource.data.student_id == uid();
+    }
+
     // Short alert for parents and friends: severity and status, never the full report.
     match /caseAlerts/{caseId} {
       allow read: if signedIn() && (resource.data.student_id == uid() || resource.data.doctor_id == uid() || uid() in resource.data.visible_to);

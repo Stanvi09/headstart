@@ -12,6 +12,7 @@ import TriggerCharts from '../../components/TriggerCharts'
 import HabitLogger from '../../components/student/HabitLogger'
 import EpisodeReport from '../../components/student/EpisodeReport'
 import MyCases from '../../components/student/MyCases'
+import SymptomUpdate from '../../components/student/SymptomUpdate'
 import StatusBroadcast from '../../components/student/StatusBroadcast'
 import StudyTimer from '../../components/student/StudyTimer'
 import CareCircle from '../../components/student/CareCircle'
@@ -184,7 +185,7 @@ export default function StudentDashboard({ section = '' }) {
   if (section === 'reports') return (
     <div>
       <PageHeader eyebrow="Reports" title="Reports & certificates">Track each report from the AI estimate to the doctor’s review and your professors’ decisions.</PageHeader>
-      <MyCases cases={cases} certs={certs} onNew={() => navigate('/dashboard/student/report')} />
+      <MyCases cases={cases} certs={certs} profile={profile} circle={circle} onNew={() => navigate('/dashboard/student/report')} />
     </div>
   )
 
@@ -339,9 +340,12 @@ export default function StudentDashboard({ section = '' }) {
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         <TonightPlan uid={uid} date={today} log={t} />
         <MedSafety monthLogs={monthLogs} lastMedAt={lastMedAt} />
-        <div className="lg:col-span-2 xl:col-span-1"><MyCases cases={cases} certs={certs} limit={1} onNew={() => navigate('/dashboard/student/report')} /></div>
+        <div className="lg:col-span-2 xl:col-span-1"><MyCases cases={cases} certs={certs} profile={profile} circle={circle} limit={1} onNew={() => navigate('/dashboard/student/report')} /></div>
       </div>
-      <StatusBroadcast uid={uid} alert={alert} circle={circle} privacy={profile.privacy_settings} onChanged={loadAlert} />
+      <div className="grid gap-5 xl:grid-cols-12">
+        <div className="xl:col-span-5"><SymptomUpdate profile={profile} circle={circle} cases={cases} /></div>
+        <div className="xl:col-span-7"><StatusBroadcast uid={uid} alert={alert} circle={circle} privacy={profile.privacy_settings} onChanged={loadAlert} /></div>
+      </div>
     </div>
   )
 }
