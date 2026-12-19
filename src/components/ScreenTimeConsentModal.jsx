@@ -12,7 +12,7 @@ export default function ScreenTimeConsentModal() {
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorSmartphone size={20} /></span>
           <p className="text-muted">
             HeadStart can count your <b className="text-ink">active screen time</b> while this website is open and in use, so you don't have to guess.
-            It powers your risk score, eye-break reminders and the screen-exposure proof on Health Passes.
+            It powers your risk score, eye-break reminders and the screen-time context your doctor sees in episode reports.
           </p>
         </div>
         <ul className="space-y-2 rounded-xl bg-surface-2 p-4 text-sm text-muted">

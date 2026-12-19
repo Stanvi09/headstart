@@ -23,7 +23,7 @@ export default function SettingsCard({ profile, onSaved, part = 'all' }) {
       <div className="space-y-4">
         {part !== 'screen' && <>
         <Field label="Full name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Department · Hostel" hint="Format: 'CSE · Hostel A, Room 214'. The department feeds anonymous campus stats; the hostel helps your warden.">
+        <Field label="Department · Hostel" hint="Format: 'CSE · Hostel A, Room 214'. Shown to your doctor and on certificates.">
           <Input value={dept} onChange={(e) => setDept(e.target.value)} placeholder="CSE · Hostel A, Room 214" />
         </Field>
         <Button icon={Save} onClick={save} loading={busy} variant="secondary">Save profile</Button>

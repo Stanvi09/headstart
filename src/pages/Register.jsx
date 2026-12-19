@@ -74,7 +74,7 @@ export default function Register() {
 
   const strength = passwordStrength(form.password)
   return (
-    <AuthLayout title="Create your account" subtitle="One account for students and every member of their care team.">
+    <AuthLayout title="Create your account" subtitle="Pick your portal: Student, Doctor, Professor, Parent or Friend.">
       <form onSubmit={submit} noValidate={false} className="space-y-4">
         <Field label="Full Name" htmlFor="fullName" error={errors.fullName}>
           <Input id="fullName" value={form.fullName} onChange={set('fullName')} required autoComplete="name" placeholder="e.g. Aarav Sharma" invalid={!!errors.fullName} />

@@ -26,7 +26,7 @@ export default function CareCircle({ circle, onChanged }) {
     try { await api.removeCareLink(m.link_id, profile); toast.info(`${m.full_name} removed. They no longer see anything.`); onChanged() }
     catch (e) { toast.error(api.friendly(e)) }
   }
-  const missing = ROLES.filter((r) => r.value !== 'student' && r.value !== 'counselor' && !circle.some((m) => m.role === r.value))
+  const missing = ROLES.filter((r) => r.value !== 'student' && !circle.some((m) => m.role === r.value))
 
   return (
     <Card title="Your care circle" icon={Users} subtitle="Only people you add here can see your data, and only what Privacy Controls allow.">
@@ -38,7 +38,7 @@ export default function CareCircle({ circle, onChanged }) {
         <Button type="submit" icon={UserPlus} loading={busy}>Add</Button>
       </form>
       <div className="mt-4 space-y-2">
-        {circle.length === 0 && <EmptyState icon={Users} title="No one yet">Add your roommate, a professor, or the campus nurse. They need a HeadStart account first.</EmptyState>}
+        {circle.length === 0 && <EmptyState icon={Users} title="No one yet">Add your doctor, your professors, and a parent or friend. They need a HeadStart account first.</EmptyState>}
         {circle.map((m) => {
           const r = roleInfo(m.role)
           return (
@@ -55,7 +55,7 @@ export default function CareCircle({ circle, onChanged }) {
         })}
       </div>
       {missing.length > 0 && circle.length > 0 && (
-        <p className="mt-3 text-xs text-muted">Consider adding: {missing.map((r) => r.label.split(' / ')[0]).join(', ')}.</p>
+        <p className="mt-3 text-xs text-muted">Consider adding: {missing.map((r) => r.short).join(', ')}.</p>
       )}
     </Card>
   )

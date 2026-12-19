@@ -5,7 +5,7 @@ import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
 import { ScreenTimeProvider } from './context/ScreenTimeContext'
 import { isConfigured } from './lib/firebase'
-import { roleHome } from './lib/roles'
+import { roleHome, isKnownRole } from './lib/roles'
 import AppShell from './components/AppShell'
 import ProtectedRoute from './components/ProtectedRoute'
 import NotConfigured from './components/NotConfigured'
@@ -18,27 +18,39 @@ import SetupDemo from './pages/SetupDemo'
 
 const DASHBOARDS = {
   student: lazy(() => import('./pages/dashboards/StudentDashboard')),
-  professor: lazy(() => import('./pages/dashboards/ProfessorDashboard')),
-  lab_assistant: lazy(() => import('./pages/dashboards/LabAssistantDashboard')),
   doctor: lazy(() => import('./pages/dashboards/DoctorDashboard')),
-  roommate: lazy(() => import('./pages/dashboards/RoommateDashboard')),
-  warden: lazy(() => import('./pages/dashboards/WardenDashboard')),
+  professor: lazy(() => import('./pages/dashboards/ProfessorDashboard')),
   parent: lazy(() => import('./pages/dashboards/ParentDashboard')),
-  counselor: lazy(() => import('./pages/dashboards/CounselorDashboard')),
+  friend: lazy(() => import('./pages/dashboards/ParentDashboard')),
 }
+// Sections each non-student portal has (students handle their own).
+const SECTIONS = { doctor: ['patients', 'campus'], professor: ['campus'], parent: ['campus'], friend: ['campus'] }
 
 function RoleDashboard() {
   const { role, section = '' } = useParams()
-  const { profile } = useAuth()
+  const { profile, signOut } = useAuth()
+  if (!isKnownRole(profile.role)) return <RetiredRole role={profile.role} onSignOut={signOut} />
   // Each user can only open their own role's dashboard (data is also protected by RLS).
   if (role !== profile.role) return <Navigate to={roleHome(profile.role)} replace />
   if (section === 'campus' && role !== 'student') return <CampusHelp />
-  if (section && role !== 'student') return <Navigate to={roleHome(role)} replace />
+  if (section && role !== 'student' && !SECTIONS[role]?.includes(section)) return <Navigate to={roleHome(role)} replace />
   const Dash = DASHBOARDS[role]
   return (
     <Suspense fallback={<DashboardSkeleton />}>
       <Dash key={profile.id} section={section} />
     </Suspense>
+  )
+}
+
+function RetiredRole({ role, onSignOut }) {
+  return (
+    <div className="grid min-h-[60vh] place-items-center p-6 text-center">
+      <div className="max-w-md">
+        <p className="font-display text-2xl font-semibold">This portal has been retired</p>
+        <p className="mt-2 text-muted">HeadStart now has five portals: Student, Doctor, Professor, Parent and Friend. Your account was registered as “{role}”. Please register again with one of the five roles.</p>
+        <button onClick={onSignOut} className="mt-5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink cursor-pointer">Sign out</button>
+      </div>
+    </div>
   )
 }
 

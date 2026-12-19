@@ -17,6 +17,10 @@ services:
         sync: false
       - key: VITE_FIREBASE_APP_ID
         sync: false
+      - key: VITE_OLLAMA_URL
+        value: "http://localhost:11434"
+      - key: VITE_OLLAMA_MODEL
+        value: "llama3.2"
       - key: VITE_DEMO_MODE
         value: "true"
     routes:

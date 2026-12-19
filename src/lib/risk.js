@@ -49,7 +49,7 @@ export const TIPS = {
   },
   meals: {
     title: 'Don’t skip the next meal',
-    tips: ['Eat something with protein within the hour.', 'Keep nuts, fruit or biscuits in your bag for lab days.', 'Ask a roommate or the mess to save a plate if you’re running late.'],
+    tips: ['Eat something with protein within the hour.', 'Keep nuts, fruit or biscuits in your bag for lab days.', 'Ask a friend or the mess to save a plate if you’re running late.'],
   },
   fluids: {
     title: 'Rebalance fluids',
@@ -57,7 +57,7 @@ export const TIPS = {
   },
   streak: {
     title: 'Break the streak',
-    tips: ['Three heavy days in a row: plan a lighter evening today.', 'Request a Health Pass if a deadline is making things worse.', 'Talk to the campus nurse if this keeps repeating.'],
+    tips: ['Three heavy days in a row: plan a lighter evening today.', 'File an episode report if a deadline is making things worse.', 'Talk to the campus nurse if this keeps repeating.'],
   },
   none: {
     title: 'You’re in a good place',

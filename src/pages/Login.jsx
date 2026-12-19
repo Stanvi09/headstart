@@ -103,7 +103,7 @@ export default function Login() {
             {ROLES.map((r) => (
               <button key={r.value} type="button" onClick={() => fillDemo(r.value)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-muted hover:border-brand hover:text-brand cursor-pointer">
-                <r.icon size={13} /> {r.label.split(' / ')[0]}
+                <r.icon size={13} /> {r.short}
               </button>
             ))}
           </div>

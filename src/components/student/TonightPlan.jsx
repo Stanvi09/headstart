@@ -21,7 +21,7 @@ export default function TonightPlan({ uid, date, log }) {
   if (l.skipped_meals) items.push({ id: 'meal', text: 'Eat a proper dinner, and plan breakfast for tomorrow' })
   if ((l.caffeine_cups || 0) >= 3) items.push({ id: 'caffeine', text: 'No more tea or coffee today' })
   items.push({ id: 'bag', text: 'Pack a water bottle and a snack for tomorrow' })
-  if ((l.pain_level || 0) >= 6) items.push({ id: 'pass', text: 'If a deadline is due, request a Health Pass today' })
+  if ((l.pain_level || 0) >= 6) items.push({ id: 'pass', text: 'If a deadline is due, file an episode report today' })
 
   const count = items.filter((i) => done[i.id]).length
   return (

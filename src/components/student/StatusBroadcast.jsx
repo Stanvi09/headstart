@@ -34,7 +34,7 @@ export default function StatusBroadcast({ uid, alert, circle, privacy, onChanged
 
   const info = active && statusInfo(active.status_type)
   return (
-    <Card title="One-click status" icon={Radio} subtitle="Instantly updates your roommate, lab assistant & others you allow."
+    <Card title="One-click status" icon={Radio} subtitle="Instantly updates the parents, friends and doctor you allow."
       action={<Button size="sm" icon={MessageCircle} className="!bg-[#25D366] !text-white" onClick={() => setWa(true)}>WhatsApp</Button>}>
       <WhatsAppAlert open={wa} onClose={() => setWa(false)} uid={uid} name={profile?.full_name?.split(' ')[0] || 'me'}
         status={active?.status_type || 'I need some help'} detail={active?.message || ''} />

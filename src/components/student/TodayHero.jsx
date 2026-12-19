@@ -1,4 +1,4 @@
-import { Moon, Droplets, MonitorSmartphone, PenLine, Sparkles, Zap, Coffee } from 'lucide-react'
+import { Moon, Droplets, MonitorSmartphone, PenLine, Sparkles, Zap, Coffee, ClipboardPlus } from 'lucide-react'
 import { ActivityRings, cx } from '../ui'
 import PhoneScreenTime from './PhoneScreenTime'
 import { riskLevel } from '../../lib/risk'
@@ -7,7 +7,7 @@ import { fmtMins } from '../../lib/date'
 const LEVEL_TEXT = { Low: 'Low risk', Moderate: 'Moderate risk', High: 'High risk' }
 
 /** Big readiness-style card: risk ring + active triggers + today's top tip. */
-export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog, onAttack }) {
+export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog, onAttack, onReport }) {
   const lvl = riskLevel(score)
   const R = 62, C = 2 * Math.PI * R
   const active = factors.filter((f) => f.active)
@@ -49,6 +49,11 @@ export function RiskHero({ name, greeting, score, factors, tip, isSaved, onLog, 
             <button onClick={onAttack} className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/30 backdrop-blur transition hover:bg-white/25 cursor-pointer amber:bg-black/25 amber:text-ink amber:ring-line">
               <Zap size={16} /> Migraine starting?
             </button>
+            {onReport && (
+              <button onClick={onReport} className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/30 backdrop-blur transition hover:bg-white/25 cursor-pointer amber:bg-black/25 amber:text-ink amber:ring-line">
+                <ClipboardPlus size={16} /> Report an episode
+              </button>
+            )}
           </div>
         </div>
       </div>

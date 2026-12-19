@@ -25,7 +25,7 @@ export default function AuthLayout({ title, subtitle, children }) {
           <h2 className="font-display text-[40px] font-bold leading-[1.08] tracking-tight">Catch the migraine before it catches your semester.</h2>
           <ul className="mt-6 space-y-3 text-[15px] text-side-muted">
             <li className="flex items-center gap-3"><Activity size={18} className="shrink-0 text-side-ink" /> Predictive 0–100% risk from sleep, screens, meals and fluids</li>
-            <li className="flex items-center gap-3"><ShieldCheck size={18} className="shrink-0 text-side-ink" /> Verified Health Passes for 24h academic leeway</li>
+            <li className="flex items-center gap-3"><ShieldCheck size={18} className="shrink-0 text-side-ink" /> AI-assessed, doctor-certified deadline extensions</li>
             <li className="flex items-center gap-3"><Users size={18} className="shrink-0 text-side-ink" /> A consent-based care circle: you choose who sees what</li>
           </ul>
         </div>

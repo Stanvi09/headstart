@@ -13,8 +13,9 @@ import { exportClinicalPdf } from '../../lib/pdf'
 import { SYMPTOMS, statusInfo } from '../../lib/alerts'
 import { riskLevel } from '../../lib/risk'
 import { useAuth } from '../../context/AuthContext'
+import CaseQueue from '../../components/doctor/CaseQueue'
 
-export default function DoctorDashboard() {
+function PatientInsights() {
   const { profile } = useAuth()
   const { students, loading } = useMyStudents()
   const { alerts } = useLiveAlerts()
@@ -51,13 +52,13 @@ export default function DoctorDashboard() {
   if (loading) return <Spinner />
   return (
     <div>
-      <PageHeader eyebrow="Doctor / Campus Nurse" title={`${profile.full_name}`}
+      <PageHeader eyebrow="Doctor · Patient trends" title={`${profile.full_name}`}
         actions={patient && <Button icon={FileDown} size="lg" onClick={() => exportClinicalPdf({ patient, logs, doctorName: profile.full_name })}>Export 14-day PDF</Button>}>
         “No-aura” trigger correlation, medication-overuse screening and 1-click clinical reports for students who share their logs with you.
       </PageHeader>
 
       {!patients.length ? (
-        <Card><EmptyState icon={Users} title="No patients sharing logs yet">Students appear here once they add you to their care circle and allow “14-day habit logs”.</EmptyState></Card>
+        <Card><EmptyState icon={Users} title="No patients sharing logs yet">Students appear here once they add you to their care circle and allow “Daily habit logs & trends”.</EmptyState></Card>
       ) : (
         <div className="grid gap-5 lg:grid-cols-12">
           <Card className="lg:col-span-3" title="Patients" icon={Users} bodyClass="px-2 pb-2">
@@ -175,6 +176,19 @@ export default function DoctorDashboard() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+export default function DoctorDashboard({ section = '' }) {
+  const { profile } = useAuth()
+  if (section === 'patients') return <PatientInsights />
+  return (
+    <div>
+      <PageHeader eyebrow="Doctor" title={`Welcome, ${profile.full_name}`}>
+        Review episode reports, confirm the AI’s severity estimate, and issue medical certificates that go straight to the student’s professors.
+      </PageHeader>
+      <CaseQueue />
     </div>
   )
 }

@@ -6,11 +6,12 @@ import { useScreenTime } from '../../context/ScreenTimeContext'
 import { useToast } from '../../context/ToastContext'
 import * as api from '../../lib/api'
 import { localDate, shiftDate, shortDay, weekday, timeAgo } from '../../lib/date'
-import { computeRisk, topTip, riskLevel, effectiveScreenHours, PASS_PAIN, PASS_RISK } from '../../lib/risk'
+import { computeRisk, topTip, riskLevel, effectiveScreenHours } from '../../lib/risk'
 import { Card, PageHeader, Badge, Stat, DashboardSkeleton, Button, cx } from '../../components/ui'
 import TriggerCharts from '../../components/TriggerCharts'
 import HabitLogger from '../../components/student/HabitLogger'
-import HealthPassPanel from '../../components/student/HealthPassPanel'
+import EpisodeReport from '../../components/student/EpisodeReport'
+import MyCases from '../../components/student/MyCases'
 import StatusBroadcast from '../../components/student/StatusBroadcast'
 import StudyTimer from '../../components/student/StudyTimer'
 import CareCircle from '../../components/student/CareCircle'
@@ -46,7 +47,8 @@ export default function StudentDashboard({ section = '' }) {
 
   const [loading, setLoading] = useState(true)
   const [logs, setLogs] = useState([])
-  const [passes, setPasses] = useState([])
+  const [cases, setCases] = useState([])
+  const [certs, setCerts] = useState([])
   const [alert, setAlert] = useState(null)
   const [circle, setCircle] = useState([])
   const [diary, setDiary] = useState({})
@@ -64,7 +66,6 @@ export default function StudentDashboard({ section = '' }) {
     const since60 = new Date(Date.now() - 60 * 864e5).toISOString()
     setAttacks((await api.listAttacks(uid)).filter((a) => a.started_at >= since60))
   }, [uid])
-  const loadPasses = useCallback(async () => setPasses(await api.listMyPasses(uid)), [uid])
   const loadAlert = useCallback(() => {}, [])
   const loadCircle = useCallback(async () => setCircle(await api.myCareCircle(uid)), [uid])
 
@@ -72,12 +73,22 @@ export default function StudentDashboard({ section = '' }) {
     Promise.all([loadLogs(), loadCircle(), loadAttacks()].map((p) => p.catch(() => null))).then(() => setLoading(false))
   }, [loadLogs, loadCircle, loadAttacks])
 
-  // real-time: pass decisions and my live status
-  const passSeen = useRef(null)
-  useEffect(() => api.watchMyPasses(uid, (list) => {
-    if (passSeen.current) for (const p of list) if (p.status === 'approved' && passSeen.current[p.id] === 'pending') toast.success(`Your Health Pass was approved by ${p.approver_name}`)
-    passSeen.current = Object.fromEntries(list.map((p) => [p.id, p.status]))
-    setPasses(list)
+  // real-time: doctor reviews, professor decisions and my live status
+  const caseSeen = useRef(null)
+  useEffect(() => api.watchMyCases(uid, (list) => {
+    if (caseSeen.current) for (const c of list) {
+      if (caseSeen.current[c.id] === 'awaiting_doctor' && c.status === 'certified') toast.success(`${c.review.by_name} confirmed your report and issued a certificate`)
+      if (caseSeen.current[c.id] === 'awaiting_doctor' && c.status === 'declined') toast.info(`${c.review.by_name} reviewed your report but didn’t issue a certificate`)
+    }
+    caseSeen.current = Object.fromEntries(list.map((c) => [c.id, c.status]))
+    setCases(list)
+  }), [uid, toast])
+  const decSeen = useRef(null)
+  useEffect(() => api.watchMyCertificates(uid, (list) => {
+    const count = (c) => Object.values(c.decisions || {}).reduce((n, m) => n + Object.keys(m).length, 0)
+    if (decSeen.current) for (const c of list) if (count(c) > (decSeen.current[c.id] ?? count(c))) toast.success('A professor responded to your certificate')
+    decSeen.current = Object.fromEntries(list.map((c) => [c.id, count(c)]))
+    setCerts(list)
   }), [uid, toast])
   useEffect(() => api.watchMyAlert(uid, setAlert), [uid])
 
@@ -109,7 +120,6 @@ export default function StudentDashboard({ section = '' }) {
   const prevTwo = [byDate[shiftDate(date, -1)], byDate[shiftDate(date, -2)]].filter((l) => l && l.sleep_hours != null)
   const live = computeRisk({ ...draft, auto_tracked_screen_mins: autoMins }, prevTwo)
   const tip = topTip(live.factors)
-  const lastReal = [...real].reverse().find((l) => l.log_date >= shiftDate(today, -1))
 
   // weekly snapshot
   const week = real.filter((l) => l.log_date > shiftDate(today, -7))
@@ -135,7 +145,7 @@ export default function StudentDashboard({ section = '' }) {
     if (error) return toast.error(api.friendly(error))
     st?.markLogged(date)
     toast.success(`Checked in${secs && secs < 120 ? ` in ${secs}s` : ''}. Risk is ${data.risk_score}% (${riskLevel(data.risk_score).label.toLowerCase()}).`)
-    if (data.risk_score >= PASS_RISK && data.pain_level >= PASS_PAIN) toast.info('Your Verifiable Health Pass is unlocked.')
+    if (data.pain_level >= 6) toast.info('Pain is high. If this affects deadlines, file an episode report.')
   }
 
   const quickAdd = async (field, delta, absolute = false) => {
@@ -161,6 +171,22 @@ export default function StudentDashboard({ section = '' }) {
   if (loading) return <DashboardSkeleton />
 
   if (section === 'campus') return <CampusHelp />
+
+  if (section === 'report') return (
+    <div>
+      <PageHeader eyebrow="Report an episode" title="Tell your doctor what’s happening">
+        Log your symptoms, schedule and pain points. The AI estimates severity and writes a short report; your doctor confirms it and issues a certificate for your professors.
+      </PageHeader>
+      <EpisodeReport profile={profile} circle={circle} logs={logs} onSubmitted={() => navigate('/dashboard/student/reports')} onOpenCircle={() => navigate('/dashboard/student/care')} />
+    </div>
+  )
+
+  if (section === 'reports') return (
+    <div>
+      <PageHeader eyebrow="Reports" title="Reports & certificates">Track each report from the AI estimate to the doctor’s review and your professors’ decisions.</PageHeader>
+      <MyCases cases={cases} certs={certs} onNew={() => navigate('/dashboard/student/report')} />
+    </div>
+  )
 
   if (section === 'log') return (
     <div className="space-y-5">
@@ -295,7 +321,7 @@ export default function StudentDashboard({ section = '' }) {
         <div className="xl:col-span-7">
           <RiskHero name={profile.full_name.split(' ')[0]} greeting={greeting()} score={t?.sleep_hours != null ? t.risk_score : live.score} factors={live.factors} tip={tip}
             isSaved={t?.sleep_hours != null}
-            onLog={() => navigate('/dashboard/student/log')} onAttack={() => setAttackOpen(true)} />
+            onLog={() => navigate('/dashboard/student/log')} onAttack={() => setAttackOpen(true)} onReport={() => navigate('/dashboard/student/report')} />
         </div>
         <div className="xl:col-span-5">
           <RingsCard sleep={t?.sleep_hours != null ? Number(t.sleep_hours) : null}
@@ -313,7 +339,7 @@ export default function StudentDashboard({ section = '' }) {
       <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         <TonightPlan uid={uid} date={today} log={t} />
         <MedSafety monthLogs={monthLogs} lastMedAt={lastMedAt} />
-        <div className="lg:col-span-2 xl:col-span-1"><HealthPassPanel latest={lastReal} passes={passes} logs={logs} onChanged={loadPasses} /></div>
+        <div className="lg:col-span-2 xl:col-span-1"><MyCases cases={cases} certs={certs} limit={1} onNew={() => navigate('/dashboard/student/report')} /></div>
       </div>
       <StatusBroadcast uid={uid} alert={alert} circle={circle} privacy={profile.privacy_settings} onChanged={loadAlert} />
     </div>

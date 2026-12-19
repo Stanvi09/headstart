@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Sun, LogOut, MonitorSmartphone, Shuffle, Loader2, Glasses, Menu, X, Home, LineChart, ShieldCheck, MapPin, PenLine, Timer, MoreHorizontal } from 'lucide-react'
+import { Sun, LogOut, MonitorSmartphone, Shuffle, Loader2, Glasses, Menu, X, Home, LineChart, ShieldCheck, MapPin, PenLine, Timer, MoreHorizontal, ClipboardPlus, ClipboardList, Inbox } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useScreenTime } from '../context/ScreenTimeContext'
@@ -100,10 +100,17 @@ function ScreenPill() {
 const NAV = {
   student: [
     { to: '', label: 'Today', icon: Home, tab: true },
+    { to: '/report', label: 'Report', icon: ClipboardPlus, tab: true },
+    { to: '/reports', label: 'My reports', icon: ClipboardList },
     { to: '/log', label: 'Log', icon: PenLine, tab: true },
     { to: '/insights', label: 'Trends', icon: LineChart, tab: true },
-    { to: '/focus', label: 'Focus', icon: Timer, tab: true },
+    { to: '/focus', label: 'Focus', icon: Timer },
     { to: '/care', label: 'Care circle', icon: ShieldCheck },
+    { to: '/campus', label: 'Campus help', icon: MapPin },
+  ],
+  doctor: [
+    { to: '', label: 'Reports', icon: Inbox, tab: true },
+    { to: '/patients', label: 'Patient trends', icon: LineChart, tab: true },
     { to: '/campus', label: 'Campus help', icon: MapPin },
   ],
   default: [

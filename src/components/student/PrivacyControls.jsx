@@ -6,10 +6,8 @@ import * as api from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 
 const PRESETS = {
-  minimal: { professor: { health_passes: true }, lab_assistant: { health_passes: true, live_alerts: false }, doctor: { habit_logs: false, health_passes: false, live_alerts: false, diary: false },
-    roommate: { live_alerts: true }, warden: { live_alerts: false, meal_flags: false }, parent: { weekly_digest: false, live_alerts: false }, counselor: { anonymous_aggregate: true } },
-  recommended: { professor: { health_passes: true }, lab_assistant: { health_passes: true, live_alerts: true }, doctor: { habit_logs: true, health_passes: true, live_alerts: true, diary: false },
-    roommate: { live_alerts: true }, warden: { live_alerts: true, meal_flags: true }, parent: { weekly_digest: true, live_alerts: true }, counselor: { anonymous_aggregate: true } },
+  minimal: { doctor: { habit_logs: false, diary: false, live_alerts: false }, professor: {}, parent: { case_alerts: true, live_alerts: false, weekly_digest: false } },
+  recommended: api.DEFAULT_PRIVACY,
 }
 
 export default function PrivacyControls({ profile, circle, onSaved }) {
@@ -31,7 +29,7 @@ export default function PrivacyControls({ profile, circle, onSaved }) {
 
   return (
     <Card title="Role-based privacy controls" icon={ShieldCheck} tone="ok"
-      subtitle="Decide exactly what each role in your circle can see. Professors never see diaries or raw logs."
+      subtitle="Extras each role can see. Doctors always get the reports you send them; professors only ever get certificates."
       action={
         <div className="flex gap-1">
           {Object.keys(PRESETS).map((k) => (
@@ -49,10 +47,11 @@ export default function PrivacyControls({ profile, circle, onSaved }) {
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-surface-2 text-muted"><r.icon size={16} /></span>
                 <div>
                   <p className="text-sm font-semibold">{r.label}</p>
-                  <p className={cx('text-xs', n ? 'text-ok' : 'text-muted')}>{role === 'counselor' ? 'Anonymous only' : n ? `${n} in your circle` : 'No one added'}</p>
+                  <p className={cx('text-xs', n ? 'text-ok' : 'text-muted')}>{n ? `${n} in your circle` : 'No one added'}</p>
                 </div>
               </div>
               <div className="space-y-3">
+                {!perms.length && <p className="text-sm text-muted">Only the medical certificates for their own courses, after your doctor confirms an episode. Nothing else.</p>}
                 {perms.map((p) => (
                   <Toggle key={p.key} checked={!!ps?.[role]?.[p.key]} onChange={(v) => set(role, p.key, v)} label={p.label} description={p.hint} />
                 ))}
