@@ -76,7 +76,10 @@ export default function SetupDemo() {
       for (const m of await api.myCareCircle(uid)) if (!CIRCLE.includes(m.email)) await api.removeCareLink(m.link_id).catch(() => {})
       for (const me of CIRCLE) {
         const p = PEOPLE.find((x) => x[0] === me)
-        await setDoc(doc(db, 'careLinks', `${uid}_${uids[me]}`), { student_id: uid, member_id: uids[me], member_role: p[2], member_name: p[1], member_email: me, student_name: name, created_at: serverTimestamp() })
+        const linkRef = doc(db, 'careLinks', `${uid}_${uids[me]}`)
+        // Rules forbid updating a care link, so keep links left from an earlier run.
+        if ((await getDoc(linkRef)).exists()) continue
+        await setDoc(linkRef, { student_id: uid, member_id: uids[me], member_role: p[2], member_name: p[1], member_email: me, student_name: name, created_at: serverTimestamp() })
       }
       log('Care circle: doctor, professor, parent, friend')
       for (const a of await api.listAttacks(uid)) await deleteDoc(doc(db, 'attacks', a.id)).catch(() => {})
